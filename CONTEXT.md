@@ -71,6 +71,9 @@ launch from where it found the game, so they cannot go stale.
 **Emulator.** The DOSBox process running the game. Squire starts it, which is
 what makes reading its memory permitted.
 
+**Watch.** The time from Start until DOSBox exits, while Squire reads the
+party. A run of Squire can hold several.
+
 **Party.** The characters of the loaded save slot, in marching order.
 
 **Character.** One party member's live numbers: name, class, levels, hit points,
