@@ -99,6 +99,19 @@ never a stale number.
 - **Partial.** Some were found. The game is mid-load, or the party changed.
 - **Not found.** None were found. The game is running, but no party is loaded.
 
+**Area.** One place the party walks in the 3D view: a town, a dungeon level, a
+stretch of wilderness. A grid of 16 by 16 squares, each with four sides. The
+overland map is not an area, and neither is a town the game shows only as a
+menu.
+
+**Facing.** Which way the party looks in an area: north, east, south or west.
+North is the top of the area.
+
+**Wall type.** A number on one side of a square that picks how the game draws
+that side in the 3D view. What a wall type looks like from above is not in the
+game. Gold Box Companion keeps a hand-made table of that for each area, its
+wall modes.
+
 ## Reading
 
 **Record table.** The description of one game's character record: which field
@@ -116,6 +129,14 @@ legal range is checked.
 unknown and shows the raw byte. It never guesses.
 
 ## Showing
+
+**Automap.** The current area seen from above, north up: what each side of
+each square shows, and the party's square and facing. Squire reads it from
+guest memory as the party moves.
+
+**Edge.** What one side of a square shows on the automap: open, a faint line,
+an archway, a wall, or a door. The two squares beside an edge can disagree. A
+door seen from one square can be a plain wall from the other.
 
 **HUD.** Squire's live party on screen beside the game, in a window the user
 places and sizes. The concept, not the technology. It is the HUD whether it is

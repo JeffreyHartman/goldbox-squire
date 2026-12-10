@@ -8,6 +8,7 @@
 use serde::Deserialize;
 
 use crate::Error;
+use crate::automap::Layout;
 use crate::table::Table;
 
 /// Where a game's own DOS configuration pins its data path.
@@ -77,6 +78,8 @@ pub struct Game {
     pub saves: Saves,
     /// The character record layout.
     pub table: Table,
+    /// Where the game keeps the current area, when that is known.
+    pub map: Option<Layout>,
 }
 
 /// The registry half of a game file. The rest is the record table, which
@@ -91,6 +94,7 @@ struct Meta {
     machine: String,
     dos_config: Option<DosConfig>,
     saves: Saves,
+    map: Option<Layout>,
 }
 
 // In release order, which is also the wizard's menu order.
@@ -184,6 +188,9 @@ impl Game {
                 meta.id
             )));
         }
+        if let Some(map) = &meta.map {
+            map.validate(&meta.id)?;
+        }
         let table = Table::from_toml(text)?;
         Ok(Game {
             id: meta.id,
@@ -194,6 +201,7 @@ impl Game {
             dos_config: meta.dos_config,
             saves: meta.saves,
             table,
+            map: meta.map,
         })
     }
 }
