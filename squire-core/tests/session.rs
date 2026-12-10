@@ -273,6 +273,29 @@ fn an_emulator_whose_memory_is_not_readable_yet_has_no_party_rather_than_an_erro
 }
 
 #[test]
+fn a_record_that_keeps_its_name_but_stops_being_a_record_causes_a_fresh_search() {
+    // The game loaded a save into new memory and reused the old record's
+    // memory for something else, but the name bytes survived. The anchor is
+    // stale, so the session searches again and finds the live copy.
+    let (mem, saves, offsets) = emulator_with_party();
+    let mut session = Session::new(mem, common::table(), names(&saves));
+    session.party().unwrap();
+
+    session.reader().poke(offsets[0] + 0x010, 0); // strength 0 is not a record
+    let mut at = 400_000;
+    for s in &saves {
+        session.reader().put(at, s);
+        at += 400;
+    }
+
+    let party = session.party().unwrap();
+
+    assert_eq!(party.state, PartyState::Live);
+    assert_eq!(party.characters.len(), 6);
+    assert_eq!(party.characters[0].name, "THRENDER GRONE");
+}
+
+#[test]
 fn finds_a_party_anywhere_in_the_first_mebibyte() {
     // A real-mode game can address one mebibyte, so a record near the top of
     // it is as findable as one near the bottom.

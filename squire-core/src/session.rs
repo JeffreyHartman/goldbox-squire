@@ -96,7 +96,13 @@ impl<R: Reader> Session<R> {
         if !self.anchors_still_valid()? {
             self.anchors = self.scan_for_party()?;
         }
-        let characters = self.read_anchored()?;
+        let mut characters = self.read_anchored()?;
+        // A name that survived in memory reused for something else is a stale
+        // anchor too, so a record that fails validation causes a fresh search.
+        if characters.len() < self.anchors.len() {
+            self.anchors = self.scan_for_party()?;
+            characters = self.read_anchored()?;
+        }
 
         let state = if characters.is_empty() {
             PartyState::NotFound
