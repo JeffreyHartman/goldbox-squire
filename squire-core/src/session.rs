@@ -93,13 +93,16 @@ impl<R: Reader> Session<R> {
                 characters: Vec::new(),
             });
         }
+        let mut scanned = false;
         if !self.anchors_still_valid()? {
             self.anchors = self.scan_for_party()?;
+            scanned = true;
         }
         let mut characters = self.read_anchored()?;
-        // A name that survived in memory reused for something else is a stale
-        // anchor too, so a record that fails validation causes a fresh search.
-        if characters.len() < self.anchors.len() {
+        // A name with no valid record is a stale anchor whose name survived, a
+        // record caught mid-write, or a party caught mid-load. Each one needs a
+        // fresh search, at most one per poll.
+        if characters.len() < self.names.len() && !scanned {
             self.anchors = self.scan_for_party()?;
             characters = self.read_anchored()?;
         }
@@ -150,13 +153,17 @@ impl<R: Reader> Session<R> {
         Ok(true)
     }
 
-    /// Reads and decodes the record at each anchor, skipping any that no longer
-    /// validate.
+    /// Reads and decodes the record at each anchor, skipping any that cannot
+    /// be read or no longer validate.
     fn read_anchored(&self) -> Result<Vec<Character>, Error> {
         let mut characters = Vec::new();
         for anchor in &self.anchors {
             let mut buf = vec![0u8; self.table.record_len];
-            self.reader.read(anchor.addr, &mut buf)?;
+            match self.reader.read(anchor.addr, &mut buf) {
+                Ok(()) => {}
+                Err(Error::Unmapped { .. }) => continue,
+                Err(e) => return Err(e),
+            }
             if record::validate(&self.table, &buf).is_ok() {
                 characters.push(record::decode(&self.table, &buf)?);
             }

@@ -296,6 +296,42 @@ fn a_record_that_keeps_its_name_but_stops_being_a_record_causes_a_fresh_search()
 }
 
 #[test]
+fn a_record_that_is_invalid_for_one_poll_comes_back_on_the_next() {
+    // The game is mid-write on one record when the poll lands. The party is
+    // partial for that poll and live again once the record is whole.
+    let (mem, saves, offsets) = emulator_with_party();
+    let mut session = Session::new(mem, common::table(), names(&saves));
+    session.party().unwrap();
+
+    session.reader().poke(offsets[2] + 0x010, 0);
+    assert_eq!(session.party().unwrap().state, PartyState::Partial);
+    session.reader().poke(offsets[2] + 0x010, saves[2][0x010]);
+
+    let party = session.party().unwrap();
+
+    assert_eq!(party.state, PartyState::Live);
+    assert_eq!(party.characters.len(), 6);
+}
+
+#[test]
+fn a_party_caught_mid_load_becomes_live_once_the_rest_arrive() {
+    let saves = saves();
+    let mem = FakeMemory::new();
+    mem.put(10_000, &saves[0]);
+    mem.put(11_000, &saves[1]);
+    let mut session = Session::new(mem, common::table(), names(&saves));
+    assert_eq!(session.party().unwrap().state, PartyState::Partial);
+
+    for (i, s) in saves.iter().enumerate().skip(2) {
+        session.reader().put(10_000 + i * 1000, s);
+    }
+    let party = session.party().unwrap();
+
+    assert_eq!(party.state, PartyState::Live);
+    assert_eq!(party.characters.len(), 6);
+}
+
+#[test]
 fn finds_a_party_anywhere_in_the_first_mebibyte() {
     // A real-mode game can address one mebibyte, so a record near the top of
     // it is as findable as one near the bottom.
