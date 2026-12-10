@@ -5,6 +5,7 @@
 
 pub mod discover;
 pub mod games;
+pub mod http;
 pub mod launch;
 pub mod maps;
 pub mod mem;
@@ -59,6 +60,11 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+
+    /// The DOSBox web server did not answer a read, or answered with something
+    /// other than the bytes asked for.
+    #[error("DOSBox web API {url}: {problem}")]
+    Http { url: String, problem: String },
 }
 
 impl Error {
