@@ -62,6 +62,69 @@ fn the_memory_of_the_started_process_can_be_read() {
 }
 
 #[test]
+fn a_read_of_a_process_this_one_did_not_start_is_denied() {
+    // Yama scope 1 lets this user read the stranger's memory map but refuses
+    // the memory itself. The refusal must reach the user, not read as "no
+    // guest yet". With any other scope there is nothing to check.
+    let scope = std::fs::read_to_string("/proc/sys/kernel/yama/ptrace_scope").unwrap_or_default();
+    if scope.trim() != "1" {
+        return;
+    }
+    // `sh` starts `sleep` in the background and exits, so `sleep` is
+    // re-parented away from this test and is no longer its descendant.
+    let out = std::process::Command::new("sh")
+        .args(["-c", "sleep 30 >/dev/null 2>&1 & echo $!"])
+        .output()
+        .unwrap();
+    let pid: i32 = String::from_utf8(out.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+
+    let mut buf = [0u8; 16];
+    let result = squire_core::mem::ProcessReader::new(pid).read(0x400, &mut buf);
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+
+    assert!(
+        matches!(result, Err(Error::PermissionDenied { .. })),
+        "got {result:?}"
+    );
+}
+
+#[test]
+fn a_read_of_an_emulator_that_exited_says_it_is_gone() {
+    // An exited child stays a zombie until it is reaped, and a zombie's
+    // memory map reads as empty. That is a process that has gone, not one
+    // whose guest memory is not set up yet.
+    let running = Emulator::new("true").start().unwrap();
+    let stat = format!("/proc/{}/stat", running.pid());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let text = std::fs::read_to_string(&stat).unwrap();
+        if text
+            .rsplit_once(')')
+            .unwrap()
+            .1
+            .trim_start()
+            .starts_with('Z')
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the child never exited");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let mut buf = [0u8; 16];
+    let result = running.reader().read(0x400, &mut buf);
+
+    assert!(
+        matches!(result, Err(Error::NoSuchProcess { .. })),
+        "got {result:?}"
+    );
+}
+
+#[test]
 fn stopping_ends_the_process() {
     let mut running = sleeper().start().unwrap();
     let pid = running.pid();

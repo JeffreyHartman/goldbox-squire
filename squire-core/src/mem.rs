@@ -118,10 +118,10 @@ impl ProcessReader {
         let mut cached = self.guest.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(base) = *cached {
             let mut top = [0u8; 16];
-            if self.read_host(base + RESET_VECTOR, &mut top).is_ok()
-                && find_guest(&top, 0).is_some()
-            {
-                return Ok(Some(base));
+            match self.read_host(base + RESET_VECTOR, &mut top) {
+                Ok(()) if find_guest(&top, 0).is_some() => return Ok(Some(base)),
+                Ok(()) | Err(Error::Unmapped { .. }) => {}
+                Err(e) => return Err(e),
             }
         }
         *cached = self.find_guest_in_heap()?;
@@ -129,8 +129,13 @@ impl ProcessReader {
     }
 
     fn find_guest_in_heap(&self) -> Result<Option<usize>, Error> {
-        for region in searchable(&self.regions()?) {
-            let block = self.read_block(&region);
+        let regions = self.regions()?;
+        // Only a process that has exited and not been reaped has no mappings.
+        if regions.is_empty() {
+            return Err(Error::NoSuchProcess { pid: self.pid });
+        }
+        for region in searchable(&regions) {
+            let block = self.read_block(&region)?;
             if let Some(offset) = find_guest(&block.bytes, RESET_VECTOR) {
                 return Ok(Some(block.start + offset));
             }
@@ -213,8 +218,9 @@ impl ProcessReader {
     ///
     /// The sweep stops at the first failure after data was found, because a
     /// search needs one continuous block. A gap would move every later offset
-    /// and turn a found address into a wrong one.
-    fn read_block(&self, region: &Region) -> RegionBytes {
+    /// and turn a found address into a wrong one. A refused read or a process
+    /// that has gone is an error, not a bad page.
+    fn read_block(&self, region: &Region) -> Result<RegionBytes, Error> {
         let mut bytes: Vec<u8> = Vec::new();
         let mut start = region.start;
         let mut at = region.start;
@@ -231,13 +237,14 @@ impl ProcessReader {
                     at += want;
                 }
                 // Nothing readable yet, so step past the bad page and retry.
-                Err(_) if bytes.is_empty() => at += want,
+                Err(Error::Unmapped { .. }) if bytes.is_empty() => at += want,
                 // Data already found, so this is the end of the block.
-                Err(_) => break,
+                Err(Error::Unmapped { .. }) => break,
+                Err(e) => return Err(e),
             }
         }
 
-        RegionBytes { start, bytes }
+        Ok(RegionBytes { start, bytes })
     }
 }
 
@@ -365,6 +372,32 @@ mod tests {
     }
 
     #[test]
+    fn a_process_this_one_may_not_read_is_denied_and_not_unmapped() {
+        // Process 1 belongs to root and is not this test's child, so Yama and
+        // the ownership check both refuse. The user must see why.
+        let mut buf = [0u8; 2];
+
+        let result = ProcessReader::new(1).read(0x400, &mut buf);
+
+        assert!(
+            matches!(result, Err(Error::PermissionDenied { pid: 1 })),
+            "got {result:?}"
+        );
+    }
+
+    #[test]
+    fn a_process_that_does_not_exist_has_no_guest_and_says_so() {
+        let mut buf = [0u8; 2];
+
+        let result = ProcessReader::new(0x7FFF_FFFF).read(0x400, &mut buf);
+
+        assert!(
+            matches!(result, Err(Error::NoSuchProcess { .. })),
+            "got {result:?}"
+        );
+    }
+
+    #[test]
     fn reads_a_known_buffer_out_of_this_process() {
         let source: Vec<u8> = (0..1024).map(|i| (i % 256) as u8).collect();
         let mut dest = vec![0u8; 1024];
@@ -447,7 +480,7 @@ mod tests {
 
         let total: usize = searchable
             .iter()
-            .map(|r| reader.read_block(r).bytes.len())
+            .map(|r| reader.read_block(r).unwrap().bytes.len())
             .sum();
 
         assert!(total > 0, "some memory was read");
