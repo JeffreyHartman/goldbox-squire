@@ -190,6 +190,34 @@ fn follows_the_program_when_it_moves() {
 }
 
 #[test]
+fn a_map_pointer_outside_conventional_memory_is_no_map() {
+    // Null before the game sets it, or garbage pointing into video memory,
+    // which a web API read would disturb.
+    for map_at in [0, 0xA_0000, 0xA_0000 - 0x200] {
+        let mem = FakeMemory::new();
+        let placed = Placed {
+            map_at,
+            ..throtl_gate()
+        };
+        place_game(&mem, &layout(), -0x10, &placed, &[]);
+        let mut reader = MapReader::new(mem, layout());
+
+        assert!(reader.read().unwrap().is_none(), "map at {map_at:#x}");
+    }
+}
+
+#[test]
+fn an_area_with_no_walls_loaded_is_no_map() {
+    // On the overland map and in a menu town the game leaves the map buffer
+    // empty and keeps the last square it walked.
+    let mem = FakeMemory::new();
+    place_game(&mem, &layout(), -0x10, &throtl_gate(), &[0; AREA_MAP_LEN]);
+    let mut reader = MapReader::new(mem, layout());
+
+    assert!(reader.read().unwrap().is_none());
+}
+
+#[test]
 fn a_position_off_the_grid_is_no_map_rather_than_a_wrong_one() {
     let mem = FakeMemory::new();
     let placed = Placed {
@@ -359,6 +387,14 @@ fn a_game_dat_with_no_area_like_the_live_map_has_no_modes_for_it() {
     let file = game_dat_with(other.bytes(), [0; 16]);
 
     assert!(WallModes::from_game_dat(&file, &map).is_none());
+}
+
+#[test]
+fn an_empty_map_matches_no_area_even_where_the_file_has_zeros() {
+    let empty = map_with(&[]);
+    let file = game_dat_with(empty.bytes(), [0; 16]);
+
+    assert!(WallModes::from_game_dat(&file, &empty).is_none());
 }
 
 #[test]

@@ -12,7 +12,7 @@
 //! wall type is a wall or a door. The file is read, never copied.
 
 use std::fmt::Write as _;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -123,10 +123,12 @@ fn main() {
     }
 }
 
-/// The wall modes for the current area, looked up in `Game.dat` once per area.
+/// The wall modes for the current walls, looked up in `Game.dat` again only
+/// when the walls change. The area number is read apart from the walls, so a
+/// poll during an area change can pair the new number with the old walls.
 struct Modes {
     game_dat: Option<Vec<u8>>,
-    last: Option<((u8, u8), WallModes)>,
+    last: Option<(Vec<u8>, WallModes)>,
 }
 
 impl Modes {
@@ -138,19 +140,16 @@ impl Modes {
     }
 
     fn for_map(&mut self, automap: &Automap) -> WallModes {
-        let key = (automap.location.geo, automap.location.area);
-        match self.last {
-            Some((k, modes)) if k == key => modes,
+        let walls = &automap.map.bytes()[..0x200];
+        match &self.last {
+            Some((w, modes)) if w == walls => *modes,
             _ => {
                 let modes = self
                     .game_dat
                     .as_deref()
                     .and_then(|file| WallModes::from_game_dat(file, &automap.map))
                     .unwrap_or_default();
-                // An area whose walls are not loaded yet is looked up again.
-                if !automap.map.is_empty() {
-                    self.last = Some((key, modes));
-                }
+                self.last = Some((walls.to_vec(), modes));
                 modes
             }
         }
@@ -159,8 +158,19 @@ impl Modes {
 
 fn serve(listener: TcpListener, latest: Arc<Mutex<String>>) {
     for stream in listener.incoming().flatten() {
+        // A client that sends nothing must not hold up the others.
+        if stream
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .is_err()
+        {
+            continue;
+        }
         let mut request = String::new();
-        if BufReader::new(&stream).read_line(&mut request).is_err() {
+        if BufReader::new(&stream)
+            .take(8192)
+            .read_line(&mut request)
+            .is_err()
+        {
             continue;
         }
         let path = request.split_whitespace().nth(1).unwrap_or("/");

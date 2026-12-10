@@ -191,6 +191,10 @@ impl WallModes {
     /// needs no offset into the file. Each area record holds the four arrays,
     /// 2501 bytes each, then the 16 modes as little-endian int32.
     pub fn from_game_dat(file: &[u8], map: &AreaMap) -> Option<WallModes> {
+        // An empty map would match any run of zeros in the file.
+        if map.is_empty() {
+            return None;
+        }
         let north_east = &map.bytes[..0x100];
         let south_west = &map.bytes[0x100..0x200];
         let mut from = 0;
@@ -349,8 +353,9 @@ impl<R: Reader> MapReader<R> {
     }
 
     /// The party's area and location now. `None` while the game's program is
-    /// not in memory or guest memory cannot be read yet, and while the
-    /// position is not a square of an area, as on the overland map.
+    /// not in memory or guest memory cannot be read yet, while the position is
+    /// off the grid, and while no area's walls are loaded, as on the overland
+    /// map and in a town the game shows only as a menu.
     pub fn read(&mut self) -> Result<Option<Automap>, Error> {
         let base = match self.base {
             Some(base) if self.is_program_at(base)? => base,
@@ -372,7 +377,7 @@ impl<R: Reader> MapReader<R> {
     fn read_at(&self, base: isize) -> Result<Option<Automap>, Error> {
         let l = &self.layout;
         let mut position = [0u8; 3];
-        self.reader.read(at(base, l.position), &mut position)?;
+        self.reader.read(at(base, l.position)?, &mut position)?;
         let [x, y, dir] = position;
         let Some(facing) = Facing::from_byte(dir) else {
             return Ok(None);
@@ -380,15 +385,25 @@ impl<R: Reader> MapReader<R> {
         if x >= AREA_SIDE || y >= AREA_SIDE {
             return Ok(None);
         }
-        let geo = self.byte(at(base, l.geo))?;
-        let area = self.byte(at(base, l.area))?;
+        let geo = self.byte(at(base, l.geo)?)?;
+        let area = self.byte(at(base, l.area)?)?;
 
         let mut far = [0u8; 4];
-        self.reader.read(at(base, l.map_pointer), &mut far)?;
+        self.reader.read(at(base, l.map_pointer)?, &mut far)?;
         let offset = u16::from_le_bytes([far[0], far[1]]) as usize;
         let segment = u16::from_le_bytes([far[2], far[3]]) as usize;
+        let map_at = segment * 16 + offset;
+        // A null pointer is a map not set yet. Video memory is never read,
+        // because a web API read of it changes the emulated VGA's latches.
+        if segment == 0 || map_at + AREA_MAP_LEN > CONVENTIONAL_LEN {
+            return Ok(None);
+        }
         let mut bytes = [0u8; AREA_MAP_LEN];
-        self.reader.read(segment * 16 + offset, &mut bytes)?;
+        self.reader.read(map_at, &mut bytes)?;
+        let map = AreaMap::from_bytes(bytes);
+        if map.is_empty() {
+            return Ok(None);
+        }
 
         Ok(Some(Automap {
             location: Location {
@@ -398,7 +413,7 @@ impl<R: Reader> MapReader<R> {
                 y,
                 facing,
             },
-            map: AreaMap::from_bytes(bytes),
+            map,
         }))
     }
 
@@ -414,8 +429,8 @@ impl<R: Reader> MapReader<R> {
         let id = l.id_bytes();
         let mut found = vec![0u8; id.len()];
         let checks = (|| {
-            self.reader.read(at(base, l.id_offset), &mut found)?;
-            self.byte(at(base, l.party_size))
+            self.reader.read(at(base, l.id_offset)?, &mut found)?;
+            self.byte(at(base, l.party_size)?)
         })();
         match checks {
             Ok(size) => Ok(found == id && (1..=8).contains(&size)),
@@ -459,6 +474,7 @@ impl<R: Reader> MapReader<R> {
     }
 }
 
-fn at(base: isize, offset: usize) -> usize {
-    (base + offset as isize).max(0) as usize
+/// The guest address `offset` past `base`. A negative address cannot be read.
+fn at(base: isize, offset: usize) -> Result<usize, Error> {
+    usize::try_from(base + offset as isize).map_err(|_| Error::Unmapped { addr: 0 })
 }
