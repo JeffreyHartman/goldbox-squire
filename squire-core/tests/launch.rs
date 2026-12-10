@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use squire_core::launch::Emulator;
 use squire_core::mem::Reader;
+use squire_core::Error;
 
 /// A stand-in for DOSBox: a process that stays alive until it is stopped.
 fn sleeper() -> Emulator {
@@ -45,23 +46,17 @@ fn the_started_process_is_a_child_of_this_one() {
 
 #[test]
 fn the_memory_of_the_started_process_can_be_read() {
+    // `sleep` holds no emulated machine, so the read finds no guest memory.
+    // What matters is that the kernel let the reader look: the error is
+    // `Unmapped`, not `PermissionDenied`.
     let mut running = sleeper().start().unwrap();
 
-    // `spawn` returns as soon as the fork happens, so the child can still be
-    // between fork and exec. Its address space is not the program's yet. Wait
-    // for it rather than reading whatever is there at this instant.
-    let reader = running.reader();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let mut regions = reader.regions().unwrap();
-    while regions.len() <= 3 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(10));
-        regions = reader.regions().unwrap();
-    }
+    let mut buf = [0u8; 16];
+    let result = running.reader().read(0x400, &mut buf);
 
     assert!(
-        regions.len() > 3,
-        "the child still had only {} regions after five seconds",
-        regions.len()
+        matches!(result, Err(Error::Unmapped { .. })),
+        "expected no guest memory, got {result:?}"
     );
     running.stop().unwrap();
 }

@@ -38,8 +38,10 @@ pub enum Error {
     #[error("process {pid} is not running")]
     NoSuchProcess { pid: i32 },
 
-    #[error("address {addr:#x} is not mapped in process {pid}")]
-    Unmapped { pid: i32, addr: usize },
+    /// A guest address that cannot be read now. The session treats it as a
+    /// stale anchor, not a failure.
+    #[error("guest address {addr:#x} cannot be read")]
+    Unmapped { addr: usize },
 
     #[error("game folder: {0}")]
     GameFolder(String),
@@ -69,7 +71,7 @@ impl Error {
         match e {
             Errno::EPERM | Errno::EACCES => Error::PermissionDenied { pid },
             Errno::ESRCH => Error::NoSuchProcess { pid },
-            Errno::EFAULT | Errno::EIO => Error::Unmapped { pid, addr },
+            Errno::EFAULT | Errno::EIO => Error::Unmapped { addr },
             other => Error::Io {
                 pid,
                 source: std::io::Error::from_raw_os_error(other as i32),

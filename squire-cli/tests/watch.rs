@@ -9,48 +9,31 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use squire_cli::watch::{self, Alive, Interrupt, Keys, Screen, Watch};
-use squire_core::maps::Region;
-use squire_core::mem::Reader;
+use squire_core::mem::{Reader, REAL_MODE_LEN};
 use squire_core::session::{Party, Session};
 use squire_core::Error;
 
-/// Memory a test writes by hand. Stands in for a running emulator.
+/// Guest memory a test writes by hand. Stands in for a running emulator.
 struct FakeMemory {
-    base: usize,
     bytes: Vec<u8>,
 }
 
 impl FakeMemory {
-    fn new(size: usize) -> Self {
+    fn new() -> Self {
         FakeMemory {
-            base: 0x0100_0000,
-            bytes: (0..size).map(|i| (i % 251) as u8).collect(),
+            bytes: (0..REAL_MODE_LEN).map(|i| (i % 251) as u8).collect(),
         }
     }
 }
 
 impl Reader for FakeMemory {
-    fn read(&self, addr: usize, buf: &mut [u8]) -> Result<usize, Error> {
-        let start = addr
-            .checked_sub(self.base)
-            .ok_or(Error::Unmapped { pid: 1, addr })?;
-        let end = start + buf.len();
+    fn read(&self, addr: usize, buf: &mut [u8]) -> Result<(), Error> {
+        let end = addr + buf.len();
         if end > self.bytes.len() {
-            return Err(Error::Unmapped { pid: 1, addr });
+            return Err(Error::Unmapped { addr });
         }
-        buf.copy_from_slice(&self.bytes[start..end]);
-        Ok(buf.len())
-    }
-
-    fn regions(&self) -> Result<Vec<Region>, Error> {
-        Ok(vec![Region {
-            start: self.base,
-            end: self.base + self.bytes.len(),
-            readable: true,
-            writable: true,
-            shared: false,
-            path: None,
-        }])
+        buf.copy_from_slice(&self.bytes[addr..end]);
+        Ok(())
     }
 }
 
@@ -58,11 +41,7 @@ impl Reader for FakeMemory {
 struct Forbidden;
 
 impl Reader for Forbidden {
-    fn read(&self, _addr: usize, _buf: &mut [u8]) -> Result<usize, Error> {
-        Err(Error::PermissionDenied { pid: 1 })
-    }
-
-    fn regions(&self) -> Result<Vec<Region>, Error> {
+    fn read(&self, _addr: usize, _buf: &mut [u8]) -> Result<(), Error> {
         Err(Error::PermissionDenied { pid: 1 })
     }
 }
@@ -71,11 +50,7 @@ impl Reader for Forbidden {
 struct GoneProcess;
 
 impl Reader for GoneProcess {
-    fn read(&self, _addr: usize, _buf: &mut [u8]) -> Result<usize, Error> {
-        Err(Error::NoSuchProcess { pid: 1 })
-    }
-
-    fn regions(&self) -> Result<Vec<Region>, Error> {
+    fn read(&self, _addr: usize, _buf: &mut [u8]) -> Result<(), Error> {
         Err(Error::NoSuchProcess { pid: 1 })
     }
 }
@@ -105,7 +80,7 @@ fn table() -> squire_core::table::Table {
 /// A fake emulator with the real party laid out in it.
 fn emulator_with_party() -> (FakeMemory, Vec<String>) {
     let saves = saves();
-    let mut mem = FakeMemory::new(256 * 1024);
+    let mut mem = FakeMemory::new();
     let mut at = 40960;
     for s in &saves {
         mem.bytes[at..at + s.len()].copy_from_slice(s);
@@ -234,7 +209,7 @@ fn the_first_notice_names_the_save_slot_being_waited_for() {
 
 #[test]
 fn a_run_with_no_saved_game_yet_says_so_instead_of_naming_a_slot() {
-    let mut session = Session::new(FakeMemory::new(1024), table(), Vec::new());
+    let mut session = Session::new(FakeMemory::new(), table(), Vec::new());
     let screen = &mut Recorder::default();
 
     watch::watch(
@@ -255,7 +230,7 @@ fn a_run_with_no_saved_game_yet_says_so_instead_of_naming_a_slot() {
 #[test]
 fn the_hint_names_the_assumption_after_the_hunt_drags_on() {
     // Nothing is in this memory, so the party is never found.
-    let mut session = Session::new(FakeMemory::new(64 * 1024), table(), vec!["NOBODY".into()]);
+    let mut session = Session::new(FakeMemory::new(), table(), vec!["NOBODY".into()]);
     let screen = &mut Recorder::default();
     let timing = Watch {
         hint_after: Duration::ZERO,
