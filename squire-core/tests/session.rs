@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use squire_core::mem::{Reader, REAL_MODE_LEN};
+use squire_core::mem::{Reader, CONVENTIONAL_LEN, REAL_MODE_LEN};
 use squire_core::session::{PartyState, Session};
 use squire_core::Error;
 
@@ -11,6 +11,8 @@ struct FakeMemory {
     bytes: RefCell<Vec<u8>>,
     /// Counts every read, so a test can show that re-checking is cheap.
     reads: RefCell<usize>,
+    /// The end of the highest range read so far.
+    highest: Cell<usize>,
     gone: Cell<bool>,
     unreadable: Cell<bool>,
 }
@@ -21,6 +23,7 @@ impl FakeMemory {
         FakeMemory {
             bytes: RefCell::new((0..REAL_MODE_LEN).map(|i| (i % 251) as u8).collect()),
             reads: RefCell::new(0),
+            highest: Cell::new(0),
             gone: Cell::new(false),
             unreadable: Cell::new(false),
         }
@@ -57,6 +60,7 @@ impl Reader for FakeMemory {
         }
         let bytes = self.bytes.borrow();
         let end = addr + buf.len();
+        self.highest.set(self.highest.get().max(end));
         if self.unreadable.get() || end > bytes.len() {
             return Err(Error::Unmapped { addr });
         }
@@ -332,12 +336,10 @@ fn a_party_caught_mid_load_becomes_live_once_the_rest_arrive() {
 }
 
 #[test]
-fn finds_a_party_anywhere_in_the_first_mebibyte() {
-    // A real-mode game can address one mebibyte, so a record near the top of
-    // it is as findable as one near the bottom.
+fn finds_a_party_anywhere_in_conventional_memory() {
     let saves = saves();
     let mem = FakeMemory::new();
-    let mut at = REAL_MODE_LEN - 6 * 400;
+    let mut at = CONVENTIONAL_LEN - 6 * 400;
     for s in &saves {
         mem.put(at, s);
         at += 400;
@@ -345,4 +347,20 @@ fn finds_a_party_anywhere_in_the_first_mebibyte() {
     let mut session = Session::new(mem, common::table(), names(&saves));
 
     assert_eq!(session.party().unwrap().state, PartyState::Live);
+}
+
+#[test]
+fn the_search_never_reads_video_memory_or_the_bios() {
+    // Through the web API a read of video memory goes through the emulated
+    // VGA, which changes the VGA latches the game is drawing with.
+    let saves = saves();
+    let mut session = Session::new(FakeMemory::new(), common::table(), names(&saves));
+
+    session.party().unwrap();
+
+    assert!(
+        session.reader().highest.get() <= CONVENTIONAL_LEN,
+        "read up to {:#x}",
+        session.reader().highest.get()
+    );
 }

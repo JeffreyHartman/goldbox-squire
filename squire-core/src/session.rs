@@ -4,7 +4,7 @@
 //! fresh numbers. The session owns the anchor and hides it. Nothing above this
 //! module ever learns an address or an offset.
 
-use crate::mem::{Reader, REAL_MODE_LEN};
+use crate::mem::{Reader, CONVENTIONAL_LEN};
 use crate::record::{self, Character};
 use crate::scan;
 use crate::table::Table;
@@ -171,9 +171,11 @@ impl<R: Reader> Session<R> {
         Ok(characters)
     }
 
-    /// Searches the first mebibyte of guest memory for every named character.
+    /// Searches conventional memory for every named character. Video memory
+    /// is left alone, because a read of it through the web API changes the
+    /// emulated VGA's latches.
     fn scan_for_party(&self) -> Result<Vec<Anchor>, Error> {
-        let mut guest = vec![0u8; REAL_MODE_LEN];
+        let mut guest = vec![0u8; CONVENTIONAL_LEN];
         match self.reader.read(0, &mut guest) {
             Ok(()) => {}
             // The emulator has not set up the machine yet.

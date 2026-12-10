@@ -22,6 +22,10 @@ use crate::Error;
 /// How much guest memory a real-mode program can address: one mebibyte.
 pub const REAL_MODE_LEN: usize = 0x10_0000;
 
+/// The end of conventional memory, where video memory starts. A DOS program
+/// keeps its data below this.
+pub const CONVENTIONAL_LEN: usize = 0xA_0000;
+
 /// Reads guest memory. A trait so that a test can supply memory without a live
 /// emulator.
 pub trait Reader {
