@@ -65,6 +65,11 @@ pub enum Error {
     /// other than the bytes asked for.
     #[error("DOSBox web API {url}: {problem}")]
     Http { url: String, problem: String },
+
+    /// The DOSBox web API answered before and now refuses connections, so the
+    /// emulator has exited. The web API's counterpart of `NoSuchProcess`.
+    #[error("DOSBox at {server} stopped answering")]
+    EmulatorGone { server: String },
 }
 
 impl Error {

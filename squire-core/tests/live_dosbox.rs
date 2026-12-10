@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use squire_core::http::HttpReader;
 use squire_core::launch::{Emulator, Launched};
 use squire_core::mem::Reader;
+use squire_core::Error;
 
 /// Starts DOSBox at its own prompt, with no game and no window, and its web
 /// server on `web` when given.
@@ -57,8 +58,10 @@ fn read_when_ready(reader: &dyn Reader, addr: usize, len: usize) -> Vec<u8> {
     loop {
         match reader.read(addr, &mut buf) {
             Ok(()) => return buf,
-            Err(e) if Instant::now() > deadline => panic!("no guest after ten seconds: {e}"),
-            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            Err(Error::Unmapped { .. }) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(100))
+            }
+            Err(e) => panic!("no guest memory: {e}"),
         }
     }
 }

@@ -9,31 +9,52 @@
 //! for a body that states its `Content-Length`. That is all the Staging server
 //! sends for this route.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::mem::Reader;
 use crate::Error;
 
-/// How long a connect or a read may take before the read fails. The server is
-/// local, and a mebibyte comes back in a few milliseconds.
+/// How long one whole request may take. The server is local, and a mebibyte
+/// comes back in a few milliseconds.
 const TIMEOUT: Duration = Duration::from_secs(2);
 
-/// What Staging 0.83.1 says, with status 500, for a range past guest memory.
-const PAST_THE_END: &str = "exceeds emulated memory size";
+/// The longest status or header line, and the most of an error body, read.
+const MAX_LINE: u64 = 8 * 1024;
+const MAX_ERROR_BODY: usize = 64 * 1024;
+
+/// Staging 0.83.1's words, with status 500, for a read it cannot serve now or
+/// at that address. Each means the bytes cannot be read, not that the API
+/// failed.
+const UNREADABLE: [&str; 3] = [
+    // A range past guest memory.
+    "exceeds emulated memory size",
+    // An address past what the API parses.
+    "(out of range)",
+    // The emulation thread did not take the request within 250 ms, as while
+    // DOSBox is paused.
+    "Failed to execute command: timeout",
+];
 
 /// Reads guest memory from a DOSBox Staging web server.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct HttpReader {
     server: SocketAddr,
+    /// Whether the server answered once. A refused connection before that is
+    /// a DOSBox still starting, and after it is a DOSBox that exited.
+    answered: AtomicBool,
 }
 
 impl HttpReader {
-    /// A reader for the server at `server`, such as `127.0.0.1:8080`, the
+    /// A reader for the server at `server`, such as `127.0.0.1:8086`, the
     /// Staging default.
     pub fn new(server: SocketAddr) -> Self {
-        HttpReader { server }
+        HttpReader {
+            server,
+            answered: AtomicBool::new(false),
+        }
     }
 
     fn fail(&self, path: &str, problem: impl Into<String>) -> Error {
@@ -43,50 +64,115 @@ impl HttpReader {
         }
     }
 
-    /// Sends one `GET` and returns the status code and the body.
-    fn get(&self, path: &str) -> Result<(u16, Vec<u8>), Error> {
-        let io = |e: std::io::Error| self.fail(path, e.to_string());
+    /// Staging answers 403 to a `Host` that is neither its bind address nor
+    /// `localhost`, and a server bound to `0.0.0.0` is reached at a loopback
+    /// address.
+    fn host(&self) -> String {
+        if self.server.ip().is_loopback() {
+            format!("localhost:{}", self.server.port())
+        } else {
+            self.server.to_string()
+        }
+    }
 
-        let mut stream = TcpStream::connect_timeout(&self.server, TIMEOUT).map_err(io)?;
-        stream.set_read_timeout(Some(TIMEOUT)).map_err(io)?;
+    /// Sends one `GET` and returns the status code and the body. A `200`
+    /// body longer than `want` is refused before it is read.
+    fn get(&self, addr: usize, path: &str, want: usize) -> Result<(u16, Vec<u8>), Error> {
+        let io = |e: io::Error| self.fail(path, e.to_string());
+        let deadline = Instant::now() + TIMEOUT;
+
+        let mut stream = match TcpStream::connect_timeout(&self.server, TIMEOUT) {
+            Ok(stream) => stream,
+            Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => {
+                return Err(if self.answered.load(Ordering::Relaxed) {
+                    Error::EmulatorGone {
+                        server: self.server.to_string(),
+                    }
+                } else {
+                    Error::Unmapped { addr }
+                });
+            }
+            Err(e) => return Err(io(e)),
+        };
         stream.set_write_timeout(Some(TIMEOUT)).map_err(io)?;
         write!(
             stream,
             "GET {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
-            self.server
+            self.host()
         )
         .map_err(io)?;
 
-        let mut reply = BufReader::new(stream);
-        let mut status_line = String::new();
-        reply.read_line(&mut status_line).map_err(io)?;
+        let mut reply = BufReader::new(Deadline { stream, deadline });
+        let status_line = read_line(&mut reply).map_err(io)?;
         let status: u16 = status_line
             .split_whitespace()
             .nth(1)
             .and_then(|s| s.parse().ok())
             .ok_or_else(|| self.fail(path, format!("no status in {status_line:?}")))?;
+        self.answered.store(true, Ordering::Relaxed);
 
         let mut length = None;
         loop {
-            let mut header = String::new();
-            if reply.read_line(&mut header).map_err(io)? == 0 {
-                return Err(self.fail(path, "the connection closed inside the headers"));
-            }
-            let header = header.trim_end();
+            let header = read_line(&mut reply).map_err(io)?;
             if header.is_empty() {
                 break;
             }
             if let Some((name, value)) = header.split_once(':') {
                 if name.eq_ignore_ascii_case("content-length") {
-                    length = value.trim().parse::<usize>().ok();
+                    length = Some(value.trim().parse::<u64>().map_err(|_| {
+                        self.fail(path, format!("Content-Length {:?}", value.trim()))
+                    })?);
                 }
             }
         }
         let length = length.ok_or_else(|| self.fail(path, "the reply has no Content-Length"))?;
 
-        let mut body = vec![0u8; length];
+        let keep = if status == 200 {
+            if length > want as u64 {
+                return Err(self.fail(path, format!("{length} bytes came back for {want} asked")));
+            }
+            length as usize
+        } else {
+            length.min(MAX_ERROR_BODY as u64) as usize
+        };
+        let mut body = vec![0u8; keep];
         reply.read_exact(&mut body).map_err(io)?;
         Ok((status, body))
+    }
+}
+
+/// Reads one line without its line ending, and fails on a line longer than
+/// `MAX_LINE` or on a connection closed before the line ended.
+fn read_line(reply: &mut impl BufRead) -> io::Result<String> {
+    let mut line = Vec::new();
+    reply.take(MAX_LINE).read_until(b'\n', &mut line)?;
+    if line.last() != Some(&b'\n') {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a header line was cut off or too long",
+        ));
+    }
+    Ok(String::from_utf8_lossy(&line).trim_end().to_string())
+}
+
+/// A stream whose reads fail once one deadline passes, however the server
+/// spaces its bytes.
+struct Deadline {
+    stream: TcpStream,
+    deadline: Instant,
+}
+
+impl Read for Deadline {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("no whole reply within {TIMEOUT:?}"),
+            ));
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        self.stream.read(buf)
     }
 }
 
@@ -96,7 +182,7 @@ impl Reader for HttpReader {
             return Ok(());
         }
         let path = format!("/api/v1/memory/{addr:#x}/{:#x}", buf.len());
-        let (status, body) = self.get(&path)?;
+        let (status, body) = self.get(addr, &path, buf.len())?;
         match status {
             200 if body.len() == buf.len() => {
                 buf.copy_from_slice(&body);
@@ -106,7 +192,10 @@ impl Reader for HttpReader {
                 &path,
                 format!("{} bytes came back for {} asked", body.len(), buf.len()),
             )),
-            500 if String::from_utf8_lossy(&body).contains(PAST_THE_END) => {
+            500 if UNREADABLE
+                .iter()
+                .any(|words| String::from_utf8_lossy(&body).contains(words)) =>
+            {
                 Err(Error::Unmapped { addr })
             }
             _ => Err(self.fail(
