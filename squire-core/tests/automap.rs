@@ -53,6 +53,7 @@ struct Placed {
     x: u8,
     y: u8,
     dir: u8,
+    mode: u8,
     map_at: usize,
 }
 
@@ -72,6 +73,7 @@ fn place_game(mem: &FakeMemory, layout: &Layout, base: isize, p: &Placed, map: &
     mem.put(at(layout.position), &[p.x, p.y, p.dir]);
     mem.put(at(layout.geo), &[p.geo]);
     mem.put(at(layout.area), &[p.area]);
+    mem.put(at(layout.mode), &[p.mode]);
     mem.put(p.map_at, map);
 }
 
@@ -82,6 +84,7 @@ fn throtl_gate() -> Placed {
         x: 7,
         y: 15,
         dir: 0,
+        mode: 1,
         map_at: 0x463F0,
     }
 }
@@ -208,13 +211,30 @@ fn a_map_pointer_outside_conventional_memory_is_no_map() {
 
 #[test]
 fn an_area_with_no_walls_loaded_is_no_map() {
-    // On the overland map and in a menu town the game leaves the map buffer
-    // empty and keeps the last square it walked.
+    // After a save loads, the map buffer stays empty until the party enters
+    // an area.
     let mem = FakeMemory::new();
     place_game(&mem, &layout(), -0x10, &throtl_gate(), &[0; AREA_MAP_LEN]);
     let mut reader = MapReader::new(mem, layout());
 
     assert!(reader.read().unwrap().is_none());
+}
+
+#[test]
+fn a_party_outside_an_area_has_no_map_though_the_last_area_stays_loaded() {
+    // Mode 1 is in an area. The starting outpost, a menu town, keeps a
+    // square on the grid and the last area's walls.
+    for mode in [0, 2, 3, 255] {
+        let mem = FakeMemory::new();
+        let placed = Placed {
+            mode,
+            ..throtl_gate()
+        };
+        place_game(&mem, &layout(), -0x10, &placed, &one_wall());
+        let mut reader = MapReader::new(mem, layout());
+
+        assert!(reader.read().unwrap().is_none(), "mode {mode}");
+    }
 }
 
 #[test]

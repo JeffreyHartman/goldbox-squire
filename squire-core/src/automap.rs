@@ -40,6 +40,9 @@ pub struct Layout {
     pub position: usize,
     pub geo: usize,
     pub area: usize,
+    /// One byte, 1 while the party stands on a square of an area. Any other
+    /// value is the overland map or a town the game shows only as a menu.
+    pub mode: usize,
     /// The party's size, 1 to 8. A copy of `id` with no party size beside it
     /// is not the program.
     pub party_size: usize,
@@ -58,6 +61,7 @@ impl Layout {
             self.position,
             self.geo,
             self.area,
+            self.mode,
             self.party_size,
         ];
         if offsets.iter().any(|&o| o >= CONVENTIONAL_LEN) {
@@ -353,9 +357,10 @@ impl<R: Reader> MapReader<R> {
     }
 
     /// The party's area and location now. `None` while the game's program is
-    /// not in memory or guest memory cannot be read yet, while the position is
-    /// off the grid, and while no area's walls are loaded, as on the overland
-    /// map and in a town the game shows only as a menu.
+    /// not in memory or guest memory cannot be read yet, while the party is not
+    /// in an area, as on the overland map and in a town the game shows only as
+    /// a menu, while the position is off the grid, and while no area's walls
+    /// are loaded.
     pub fn read(&mut self) -> Result<Option<Automap>, Error> {
         let base = match self.base {
             Some(base) if self.is_program_at(base)? => base,
@@ -376,6 +381,9 @@ impl<R: Reader> MapReader<R> {
 
     fn read_at(&self, base: isize) -> Result<Option<Automap>, Error> {
         let l = &self.layout;
+        if self.byte(at(base, l.mode)?)? != 1 {
+            return Ok(None);
+        }
         let mut position = [0u8; 3];
         self.reader.read(at(base, l.position)?, &mut position)?;
         let [x, y, dir] = position;
@@ -468,7 +476,7 @@ impl<R: Reader> MapReader<R> {
     /// Whether every offset of the layout lands inside conventional memory.
     fn fits(&self, base: isize) -> bool {
         let l = &self.layout;
-        [l.map_pointer, l.position, l.geo, l.area]
+        [l.map_pointer, l.position, l.geo, l.area, l.mode]
             .iter()
             .all(|&o| (0..CONVENTIONAL_LEN as isize).contains(&(base + o as isize)))
     }
