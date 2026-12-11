@@ -25,6 +25,25 @@ record_len = 259   # offsets 0x000 through 0x102
 shape = "chrdat"
 extension = "SAV"
 
+# Where the game keeps the current area. Offsets are from the program base,
+# the address of `id` minus `id_offset`.
+#
+# Source: the header of Gold Box Companion v2.65's Game.dat for this game, read
+# on this machine: 0x6A0 GEO, 0x6A4 area, 0x6AC map pointer, 0x6B0 x/y/facing,
+# 0x6BC mode, 0x6C4 party size, 0x6CC and 0x7D0 the second ID.
+# The header gives 0 for GEO and mode: the game has no such byte there.
+# From Gold Box Companion's data, not checked live: no install on this machine.
+# Gateway and Treasures keep area and party size 0x20 and 0x30 below their
+# headers' offsets, so these two may be off here too.
+[map]
+# "Planetary Survival\x00\x00\x00\x00\x00\x00\x01\x04\x04Evil" and zeros up to the full length
+id = "506C616E657461727920537572766976616C0000000000000104044576696C00"
+id_offset = 0x120B0
+map_pointer = 0x17610
+position = 0x17619
+area = 0x3C515
+party_size = 0x3CB8E
+
 [[field]]
 name = "name"
 offset = 0x000

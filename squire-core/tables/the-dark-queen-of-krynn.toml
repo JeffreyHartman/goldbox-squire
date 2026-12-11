@@ -30,6 +30,9 @@ extension = "QSV"
 party_size_offset = 1037
 first_record_offset = 1039
 
+# No [map]: this game's areas are up to 39 squares on a side, and the automap
+# reads 16 by 16.
+
 [[field]]
 name = "name"
 offset = 0x068

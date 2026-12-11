@@ -285,9 +285,9 @@ fn draw(automap: &Automap, modes: &WallModes) -> String {
     );
     let _ = write!(
         out,
-        r##"<text x="{MARGIN}" y="{}" fill="#ccc">GEO {} area {}   x {} y {}   facing {:?}</text></svg>"##,
+        r##"<text x="{MARGIN}" y="{}" fill="#ccc">{}area {}   x {} y {}   facing {:?}</text></svg>"##,
         size() + 12.0,
-        loc.geo,
+        loc.geo.map(|g| format!("GEO {g} ")).unwrap_or_default(),
         loc.area,
         loc.x,
         loc.y,

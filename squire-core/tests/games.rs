@@ -227,3 +227,71 @@ fn a_game_without_a_start_command_fails_to_parse() {
 
     assert!(err.to_string().contains("start"), "got: {err}");
 }
+
+#[test]
+fn a_map_id_that_is_not_hex_fails_to_parse() {
+    // `u8::from_str_radix` alone would take "+F" as 0x0F.
+    let table = include_str!("../tables/champions-of-krynn.toml");
+    let id_line = table.lines().find(|l| l.starts_with("id = \"14")).unwrap();
+    for bad in ["14ZZ", "+F", "143"] {
+        let text = table.replace(id_line, &format!("id = \"{bad}\""));
+
+        let err = games::Game::from_toml(&text);
+
+        assert!(err.is_err(), "`{bad}` parsed");
+    }
+}
+
+#[test]
+fn every_game_but_the_dark_queen_and_unlimited_adventures_has_a_map_layout() {
+    // The Dark Queen of Krynn's areas are up to 39 squares on a side, and
+    // Unlimited Adventures keeps no map pointer.
+    let with_map: Vec<String> = games::games()
+        .into_iter()
+        .filter(|g| g.map.is_some())
+        .map(|g| g.id)
+        .collect();
+
+    assert_eq!(
+        with_map,
+        vec![
+            "pool-of-radiance",
+            "curse-of-the-azure-bonds",
+            "secret-of-the-silver-blades",
+            "pools-of-darkness",
+            "champions-of-krynn",
+            "death-knights-of-krynn",
+            "gateway-to-the-savage-frontier",
+            "treasures-of-the-savage-frontier",
+            "countdown-to-doomsday",
+            "matrix-cubed",
+        ]
+    );
+}
+
+#[test]
+fn pool_of_radiance_reads_its_map_where_gold_box_companion_does() {
+    // The values in Gold Box Companion's Game.dat header for the game.
+    let map = games::find("pool-of-radiance").unwrap().map.unwrap();
+
+    assert_eq!(map.id_offset, 0xE6B0);
+    assert_eq!(&map.id[..7], b"c\x14\x10\r\n\x04!");
+    assert_eq!(map.map_pointer, 0x14C5C);
+    assert_eq!(map.position, 0x14CAD);
+    assert_eq!(map.geo, Some(0x13576));
+    assert_eq!(map.area, 0x332EA);
+    assert_eq!(map.mode, Some(0x3332C));
+    assert_eq!(map.party_size, 0x33FDC);
+}
+
+#[test]
+fn the_savage_frontier_games_run_on_a_vga_machine() {
+    // Their Steam configs pick VGA, and on an EGA machine the game cannot set
+    // mode 13h: Gateway stops with a blank screen, Treasures stays in text mode.
+    for id in [
+        "gateway-to-the-savage-frontier",
+        "treasures-of-the-savage-frontier",
+    ] {
+        assert_eq!(games::find(id).unwrap().machine, "svga_s3", "{id}");
+    }
+}

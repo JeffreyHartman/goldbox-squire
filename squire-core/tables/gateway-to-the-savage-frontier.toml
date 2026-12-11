@@ -16,7 +16,7 @@ id = "gateway-to-the-savage-frontier"
 game = "Gateway to the Savage Frontier"
 game_folder = "GATEWAY"   # verified: the Steam install on this machine
 start = "GO.BAT"
-machine = "ega"
+machine = "svga_s3"   # the Steam config picks VGA
 record_len = 422   # offsets 0x000 through 0x1A5
 
 # The game's own DOS config. Line 5 holds the data path (C:\GATEWAY\
@@ -30,6 +30,29 @@ path_line = 5
 [saves]
 shape = "chrdat"
 extension = "SAV"
+
+# Where the game keeps the current area. Offsets are from the program base,
+# the address of `id` minus `id_offset`.
+#
+# Source: the header of Gold Box Companion v2.65's Game.dat for this game, read
+# on this machine: 0x6A0 GEO, 0x6A4 area, 0x6AC map pointer, 0x6B0 x/y/facing,
+# 0x6BC mode, 0x6C4 party size, 0x6CC and 0x7D0 the second ID.
+# The Steam release keeps area, mode and party size 0x20 below the header's
+# 0x4DC3A, 0x4DC7C and 0x4E92C. Measured live in DOSBox's `svga_s3` with the
+# game set to VGA. Set to EGA, the game loads elsewhere and these do not fit.
+# Checked against Gateway to the Savage Frontier (Steam) in DOSBox Staging
+# 0.83.1, where the base is 0: position and walls match the game at three
+# stops in Yartar.
+[map]
+# "omposite Long Bow\x00\x00\x13Composite Short Bow\x00\x08Long Bo"
+id = "6F6D706F73697465204C6F6E6720426F77000013436F6D706F736974652053686F727420426F7700084C6F6E6720426F"
+id_offset = 0x8CF0
+map_pointer = 0xF336
+position = 0xF340
+geo = 0xD98E
+area = 0x4DC1A
+mode = 0x4DC5C
+party_size = 0x4E90C
 
 [[field]]
 name = "name"

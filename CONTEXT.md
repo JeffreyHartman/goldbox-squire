@@ -100,9 +100,10 @@ never a stale number.
 - **Not found.** None were found. The game is running, but no party is loaded.
 
 **Area.** One place the party walks in the 3D view: a town, a dungeon level, a
-stretch of wilderness. A grid of 16 by 16 squares, each with four sides. The
-overland map is not an area, and neither is a town the game shows only as a
-menu.
+stretch of wilderness. A grid of squares, each with four sides: 16 by 16 in
+every game but The Dark Queen of Krynn and Unlimited Adventures, whose areas
+are up to 39 and 24 squares on a side. The overland map is not an area, and
+neither is a town the game shows only as a menu.
 
 **Facing.** Which way the party looks in an area: north, east, south or west.
 North is the top of the area.
