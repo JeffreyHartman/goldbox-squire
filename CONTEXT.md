@@ -102,7 +102,8 @@ never a stale number.
 **Area.** One place the party walks in the 3D view: a town, a dungeon level, a
 stretch of wilderness. A grid of 16 by 16 squares, each with four sides. The
 overland map is not an area, and neither is a town the game shows only as a
-menu.
+menu. The Dark Queen of Krynn and Unlimited Adventures have areas of other
+sizes, up to 39 and 24 squares on a side.
 
 **Facing.** Which way the party looks in an area: north, east, south or west.
 North is the top of the area.

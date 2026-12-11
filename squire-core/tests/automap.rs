@@ -61,9 +61,7 @@ struct Placed {
 /// keeps it, and an area map where the far pointer says.
 fn place_game(mem: &FakeMemory, layout: &Layout, base: isize, p: &Placed, map: &[u8]) {
     let at = |off: usize| (base + off as isize) as usize;
-    let mut id = vec![layout.id.len() as u8];
-    id.extend_from_slice(layout.id.as_bytes());
-    mem.put(at(layout.id_offset), &id);
+    mem.put(at(layout.id_offset), &layout.id);
     mem.put(at(layout.party_size), &[6]);
     let segment = (p.map_at / 16) as u16;
     let offset = (p.map_at % 16) as u16;
@@ -71,9 +69,13 @@ fn place_game(mem: &FakeMemory, layout: &Layout, base: isize, p: &Placed, map: &
     far.extend_from_slice(&segment.to_le_bytes());
     mem.put(at(layout.map_pointer), &far);
     mem.put(at(layout.position), &[p.x, p.y, p.dir]);
-    mem.put(at(layout.geo), &[p.geo]);
+    if let Some(geo) = layout.geo {
+        mem.put(at(geo), &[p.geo]);
+    }
     mem.put(at(layout.area), &[p.area]);
-    mem.put(at(layout.mode), &[p.mode]);
+    if let Some(mode) = layout.mode {
+        mem.put(at(mode), &[p.mode]);
+    }
     mem.put(p.map_at, map);
 }
 
@@ -108,7 +110,7 @@ fn reads_the_area_the_party_stands_in_and_where_it_stands() {
     assert_eq!(
         automap.location,
         Location {
-            geo: 1,
+            geo: Some(1),
             area: 32,
             x: 7,
             y: 15,
@@ -117,6 +119,20 @@ fn reads_the_area_the_party_stands_in_and_where_it_stands() {
     );
     assert_eq!(automap.map.wall_type(3, 4, Side::East), 5);
     assert_eq!(automap.map.wall_type(3, 4, Side::North), 0);
+}
+
+#[test]
+fn finds_a_program_whose_id_is_bytes_rather_than_text() {
+    // Pool of Radiance's id starts with a menu's hotkey table, not a name.
+    let layout = Layout {
+        id: vec![0x63, 0x14, 0x10, 0x0D, 0x0A, 0x04, 0x21, 0x9A, 0x00],
+        ..layout()
+    };
+    let mem = FakeMemory::new();
+    place_game(&mem, &layout, -0x10, &throtl_gate(), &one_wall());
+    let mut reader = MapReader::new(mem, layout);
+
+    assert_eq!(reader.read().unwrap().expect("a map").location.area, 32);
 }
 
 #[test]
@@ -161,9 +177,7 @@ fn a_copy_of_the_id_with_no_party_beside_it_is_passed_over() {
     let layout = layout();
     let mem = FakeMemory::new();
     // The spell name also sits in the game's spell list, far from the base.
-    let mut id = vec![layout.id.len() as u8];
-    id.extend_from_slice(layout.id.as_bytes());
-    mem.put(0x2000, &id);
+    mem.put(0x2000, &layout.id);
     place_game(&mem, &layout, 0x3000, &throtl_gate(), &one_wall());
     let mut reader = MapReader::new(mem, layout);
 
@@ -235,6 +249,41 @@ fn a_party_outside_an_area_has_no_map_though_the_last_area_stays_loaded() {
 
         assert!(reader.read().unwrap().is_none(), "mode {mode}");
     }
+}
+
+#[test]
+fn a_game_with_no_mode_byte_reads_the_map_whatever_the_mode_would_say() {
+    // Secret of the Silver Blades and the Buck Rogers games have none.
+    let layout = Layout {
+        mode: None,
+        ..layout()
+    };
+    let mem = FakeMemory::new();
+    let placed = Placed {
+        mode: 0,
+        ..throtl_gate()
+    };
+    place_game(&mem, &layout, -0x10, &placed, &one_wall());
+    let mut reader = MapReader::new(mem, layout);
+
+    assert_eq!(reader.read().unwrap().expect("a map").location.area, 32);
+}
+
+#[test]
+fn a_game_with_no_geo_byte_reads_no_geo_number() {
+    // Pools of Darkness and the later games keep none where Gold Box
+    // Companion looks.
+    let layout = Layout {
+        geo: None,
+        ..layout()
+    };
+    let mem = FakeMemory::new();
+    place_game(&mem, &layout, -0x10, &throtl_gate(), &one_wall());
+    let mut reader = MapReader::new(mem, layout);
+
+    let location = reader.read().unwrap().expect("a map").location;
+
+    assert_eq!((location.geo, location.area), (None, 32));
 }
 
 #[test]

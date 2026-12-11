@@ -24,6 +24,26 @@ record_len = 510   # offsets 0x000 through 0x1FD
 shape = "chrdat"
 extension = "SAV"
 
+# Where the game keeps the current area. Offsets are from the program base,
+# the address of `id` minus `id_offset`.
+#
+# Source: the header of Gold Box Companion v2.65's Game.dat for this game, read
+# on this machine: 0x6A0 GEO, 0x6A4 area, 0x6AC map pointer, 0x6B0 x/y/facing,
+# 0x6BC mode, 0x6C4 party size, 0x6CC and 0x7D0 the second ID.
+# The header gives 0 for GEO: the game has no such byte there.
+# Checked against Pools of Darkness (Steam) in DOSBox Staging 0.83.1, where
+# the base is 0x10: position and walls match the game at four stops, and the
+# area follows the party from Phlan (east) to Phlan (west). The mode byte read
+# 1 everywhere it was read, outside an area only at the party menu.
+[map]
+id = "74656374696F6E2046726F6D20476F6F642C203130272052616469757300001F50726F74656374696F6E2046726F6D20"
+id_offset = 0x139F0
+map_pointer = 0x188CA
+position = 0x188D3
+area = 0x44CD2
+mode = 0x44CE1
+party_size = 0x44CDF
+
 [[field]]
 name = "name"
 offset = 0x000

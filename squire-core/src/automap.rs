@@ -8,7 +8,7 @@
 //! area, its wall modes, in its `Game.dat`, which [`WallModes::from_game_dat`]
 //! reads.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 use crate::Error;
 use crate::mem::{CONVENTIONAL_LEN, Reader};
@@ -30,19 +30,24 @@ const GAME_DAT_ARRAY_LEN: usize = 2501;
 /// do not.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Layout {
-    /// Text the program holds once at a fixed offset, stored with a length
-    /// byte first.
-    pub id: String,
+    /// Bytes the program holds at a fixed offset, written in the table as
+    /// hex.
+    #[serde(deserialize_with = "hex")]
+    pub id: Vec<u8>,
     pub id_offset: usize,
     /// A far pointer, offset then segment, to the current area map.
     pub map_pointer: usize,
     /// Three bytes: x, y, and the facing from 0 (north) to 7, clockwise.
     pub position: usize,
-    pub geo: usize,
+    /// `None` for a game that keeps no GEO number where Gold Box Companion
+    /// looks.
+    pub geo: Option<usize>,
     pub area: usize,
     /// One byte, 1 while the party stands on a square of an area. Any other
     /// value is the overland map or a town the game shows only as a menu.
-    pub mode: usize,
+    /// `None` for a game with no such byte, where an empty map is the only
+    /// sign that the party is not in an area.
+    pub mode: Option<usize>,
     /// The party's size, 1 to 8. A copy of `id` with no party size beside it
     /// is not the program.
     pub party_size: usize,
@@ -50,21 +55,12 @@ pub struct Layout {
 
 impl Layout {
     pub(crate) fn validate(&self, game: &str) -> Result<(), Error> {
-        if self.id.is_empty() || self.id.len() > 255 || !self.id.is_ascii() {
+        if self.id.is_empty() {
             return Err(Error::Table(format!(
-                "game `{game}`: the map `id` must be 1 to 255 ASCII characters"
+                "game `{game}`: the map `id` is empty"
             )));
         }
-        let offsets = [
-            self.id_offset,
-            self.map_pointer,
-            self.position,
-            self.geo,
-            self.area,
-            self.mode,
-            self.party_size,
-        ];
-        if offsets.iter().any(|&o| o >= CONVENTIONAL_LEN) {
+        if self.offsets().any(|o| o >= CONVENTIONAL_LEN) {
             return Err(Error::Table(format!(
                 "game `{game}`: a map offset lies past conventional memory"
             )));
@@ -72,11 +68,38 @@ impl Layout {
         Ok(())
     }
 
-    fn id_bytes(&self) -> Vec<u8> {
-        let mut bytes = vec![self.id.len() as u8];
-        bytes.extend_from_slice(self.id.as_bytes());
-        bytes
+    fn offsets(&self) -> impl Iterator<Item = usize> {
+        [
+            Some(self.id_offset),
+            Some(self.map_pointer),
+            Some(self.position),
+            self.geo,
+            Some(self.area),
+            self.mode,
+            Some(self.party_size),
+        ]
+        .into_iter()
+        .flatten()
     }
+}
+
+/// Reads hex digits, two per byte. Spaces between bytes are allowed.
+fn hex<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+    let text = String::deserialize(d)?;
+    let digits: Vec<char> = text.chars().filter(|c| *c != ' ').collect();
+    if !digits.len().is_multiple_of(2) {
+        return Err(serde::de::Error::custom(
+            "a hex `id` needs two digits per byte",
+        ));
+    }
+    digits
+        .chunks(2)
+        .map(|pair| {
+            let byte: String = pair.iter().collect();
+            u8::from_str_radix(&byte, 16)
+                .map_err(|_| serde::de::Error::custom(format!("`{byte}` is not a hex byte")))
+        })
+        .collect()
 }
 
 /// Which way the party faces. The game stores 0 to 7, clockwise from north.
@@ -113,7 +136,7 @@ impl Facing {
 /// Where the party is: which area, which square, which way it faces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Location {
-    pub geo: u8,
+    pub geo: Option<u8>,
     pub area: u8,
     pub x: u8,
     pub y: u8,
@@ -380,7 +403,9 @@ impl<R: Reader> MapReader<R> {
 
     fn read_at(&self, base: isize) -> Result<Option<Automap>, Error> {
         let l = &self.layout;
-        if self.byte(at(base, l.mode)?)? != 1 {
+        if let Some(mode) = l.mode
+            && self.byte(at(base, mode)?)? != 1
+        {
             return Ok(None);
         }
         let mut position = [0u8; 3];
@@ -392,7 +417,7 @@ impl<R: Reader> MapReader<R> {
         if x >= AREA_SIDE || y >= AREA_SIDE {
             return Ok(None);
         }
-        let geo = self.byte(at(base, l.geo)?)?;
+        let geo = l.geo.map(|g| self.byte(at(base, g)?)).transpose()?;
         let area = self.byte(at(base, l.area)?)?;
 
         let mut far = [0u8; 4];
@@ -433,14 +458,13 @@ impl<R: Reader> MapReader<R> {
     /// Whether the program's id and a party size sit where `base` says.
     fn is_program_at(&self, base: isize) -> Result<bool, Error> {
         let l = &self.layout;
-        let id = l.id_bytes();
-        let mut found = vec![0u8; id.len()];
+        let mut found = vec![0u8; l.id.len()];
         let checks = (|| {
             self.reader.read(at(base, l.id_offset)?, &mut found)?;
             self.byte(at(base, l.party_size)?)
         })();
         match checks {
-            Ok(size) => Ok(found == id && (1..=8).contains(&size)),
+            Ok(size) => Ok(found == l.id && (1..=8).contains(&size)),
             Err(Error::Unmapped { .. }) => Ok(false),
             Err(e) => Err(e),
         }
@@ -455,9 +479,8 @@ impl<R: Reader> MapReader<R> {
             Err(Error::Unmapped { .. }) => return Ok(None),
             Err(e) => return Err(e),
         }
-        let id = self.layout.id_bytes();
         let mut from = 0;
-        while let Some(found) = find(&guest[from..], &id) {
+        while let Some(found) = find(&guest[from..], &self.layout.id) {
             let hit = from + found;
             from = hit + 1;
             let base = hit as isize - self.layout.id_offset as isize;
@@ -474,10 +497,9 @@ impl<R: Reader> MapReader<R> {
 
     /// Whether every offset of the layout lands inside conventional memory.
     fn fits(&self, base: isize) -> bool {
-        let l = &self.layout;
-        [l.map_pointer, l.position, l.geo, l.area, l.mode]
-            .iter()
-            .all(|&o| (0..CONVENTIONAL_LEN as isize).contains(&(base + o as isize)))
+        self.layout
+            .offsets()
+            .all(|o| (0..CONVENTIONAL_LEN as isize).contains(&(base + o as isize)))
     }
 }
 

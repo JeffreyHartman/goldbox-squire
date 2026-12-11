@@ -227,3 +227,57 @@ fn a_game_without_a_start_command_fails_to_parse() {
 
     assert!(err.to_string().contains("start"), "got: {err}");
 }
+
+#[test]
+fn a_map_id_that_is_not_hex_fails_to_parse() {
+    let text = include_str!("../tables/champions-of-krynn.toml").replace(
+        "id = \"144375726520437269746963616C20576F756E64730000000000000000000000\"",
+        "id = \"14ZZ\"",
+    );
+
+    let err = games::Game::from_toml(&text).unwrap_err();
+
+    assert!(err.to_string().contains("ZZ"), "got: {err}");
+}
+
+#[test]
+fn every_game_with_sixteen_by_sixteen_areas_has_a_map_layout() {
+    // The Dark Queen of Krynn's areas are up to 39 squares on a side, and
+    // Unlimited Adventures keeps no map pointer.
+    let with_map: Vec<String> = games::games()
+        .into_iter()
+        .filter(|g| g.map.is_some())
+        .map(|g| g.id)
+        .collect();
+
+    assert_eq!(
+        with_map,
+        vec![
+            "pool-of-radiance",
+            "curse-of-the-azure-bonds",
+            "secret-of-the-silver-blades",
+            "pools-of-darkness",
+            "champions-of-krynn",
+            "death-knights-of-krynn",
+            "gateway-to-the-savage-frontier",
+            "treasures-of-the-savage-frontier",
+            "countdown-to-doomsday",
+            "matrix-cubed",
+        ]
+    );
+}
+
+#[test]
+fn pool_of_radiance_reads_its_map_where_gold_box_companion_does() {
+    // The values in Gold Box Companion's Game.dat header for the game.
+    let map = games::find("pool-of-radiance").unwrap().map.unwrap();
+
+    assert_eq!(map.id_offset, 0xE6B0);
+    assert_eq!(&map.id[..7], b"c\x14\x10\r\n\x04!");
+    assert_eq!(map.map_pointer, 0x14C5C);
+    assert_eq!(map.position, 0x14CAD);
+    assert_eq!(map.geo, Some(0x13576));
+    assert_eq!(map.area, 0x332EA);
+    assert_eq!(map.mode, Some(0x3332C));
+    assert_eq!(map.party_size, 0x33FDC);
+}
