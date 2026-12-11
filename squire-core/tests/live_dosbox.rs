@@ -50,7 +50,11 @@ fn reads_the_bios_of_a_running_dosbox_by_guest_address() {
     let base_memory_kib = read_when_ready(&reader, 0x413, 2);
     running.stop().unwrap();
 
-    assert_eq!(&top[..5], &[0xEA, 0x5B, 0xE0, 0x00, 0xF0], "the reset jump");
+    assert_eq!(
+        (top[0], &top[3..5]),
+        (0xEA, &[0x00, 0xF0][..]),
+        "a far jump into the BIOS segment"
+    );
     assert_eq!(
         u16::from_le_bytes([base_memory_kib[0], base_memory_kib[1]]),
         640,

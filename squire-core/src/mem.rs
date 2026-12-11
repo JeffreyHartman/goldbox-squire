@@ -79,9 +79,12 @@ const CHUNK_LEN: usize = 1024 * 1024;
 /// Where every PC BIOS keeps its reset vector, as a guest address.
 const RESET_VECTOR: usize = 0xF_FFF0;
 
-/// `jmp far F000:E05B`, the reset vector of the IBM PC and of every BIOS that
-/// copies it, DOSBox's included.
-const RESET_JUMP: [u8; 5] = [0xEA, 0x5B, 0xE0, 0x00, 0xF0];
+/// `jmp far F000:xxxx`, a reset vector that jumps into the BIOS segment. The
+/// offset differs between builds: Staging 0.83.1 jumps to E05B, as the IBM PC
+/// does, and DOSBox 0.74-3 to 12C0.
+fn is_reset_jump(b: &[u8]) -> bool {
+    b.len() == 5 && b[0] == 0xEA && b[3..5] == [0x00, 0xF0]
+}
 
 /// Reads the guest memory of a live DOSBox process.
 ///
@@ -300,12 +303,12 @@ fn searchable(regions: &[Region]) -> Vec<Region> {
 fn find_guest(bytes: &[u8], at: usize) -> Option<usize> {
     let mut from = at;
     while from + 16 <= bytes.len() {
-        let hit = bytes[from..].iter().position(|&b| b == RESET_JUMP[0])?;
+        let hit = bytes[from..].iter().position(|&b| b == 0xEA)?;
         let p = from + hit;
         if p + 16 > bytes.len() {
             return None;
         }
-        if bytes[p..p + 5] == RESET_JUMP && is_bios_date(&bytes[p + 5..p + 13]) {
+        if is_reset_jump(&bytes[p..p + 5]) && is_bios_date(&bytes[p + 5..p + 13]) {
             return Some(p - at);
         }
         from = p + 1;
@@ -348,9 +351,28 @@ mod tests {
     }
 
     #[test]
+    fn find_guest_accepts_a_reset_jump_to_any_offset_in_the_bios_segment() {
+        // DOSBox 0.74-3 jumps to F000:12C0 where Staging jumps to F000:E05B.
+        let mut top = DOSBOX_TOP;
+        top[1..3].copy_from_slice(&[0xC0, 0x12]);
+        let mut heap = vec![0u8; REAL_MODE_LEN];
+        heap[RESET_VECTOR..].copy_from_slice(&top);
+
+        assert_eq!(find_guest(&heap, RESET_VECTOR), Some(0));
+    }
+
+    #[test]
+    fn find_guest_needs_the_jump_to_land_in_the_bios_segment() {
+        let mut top = DOSBOX_TOP;
+        top[3..5].copy_from_slice(&[0x00, 0x10]);
+
+        assert_eq!(find_guest(&top, 0), None);
+    }
+
+    #[test]
     fn find_guest_needs_the_date_and_not_just_the_jump() {
         let mut heap = vec![0u8; REAL_MODE_LEN];
-        heap[RESET_VECTOR..RESET_VECTOR + 5].copy_from_slice(&RESET_JUMP);
+        heap[RESET_VECTOR..RESET_VECTOR + 5].copy_from_slice(&DOSBOX_TOP[..5]);
 
         assert_eq!(find_guest(&heap, RESET_VECTOR), None);
     }
