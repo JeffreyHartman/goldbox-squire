@@ -104,10 +104,20 @@ fn the_web_api_and_the_process_read_the_same_guest_memory() {
     let beyond = http.read(16 * 1024 * 1024 - 8, &mut past_the_end);
     running.stop().unwrap();
 
-    assert!(
-        rom_by_process == rom_by_http,
-        "the two adapters disagree about the BIOS ROM"
-    );
+    let differ: Vec<usize> = (0..rom_by_process.len())
+        .filter(|&i| rom_by_process[i] != rom_by_http[i])
+        .collect();
+    if let Some(&first) = differ.first() {
+        let shown = first..(first + 16).min(rom_by_process.len());
+        panic!(
+            "the two adapters disagree about {} bytes of the BIOS ROM, first at {:#x}: \
+             process {:02x?}, web API {:02x?}",
+            differ.len(),
+            0xF_0000 + first,
+            &rom_by_process[shown.clone()],
+            &rom_by_http[shown]
+        );
+    }
     assert!(
         matches!(beyond, Err(squire_core::Error::Unmapped { .. })),
         "a read past sixteen MiB of guest memory is unmapped, got {beyond:?}"

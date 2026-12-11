@@ -99,10 +99,10 @@ fn names_a_loopback_server_localhost_because_staging_refuses_other_hosts() {
 
     reader.read(0x400, &mut [0u8; 1]).unwrap();
 
-    let head = request.recv().unwrap();
+    let head = request.recv().unwrap().to_ascii_lowercase();
     assert!(
         head.lines()
-            .any(|l| l == format!("Host: localhost:{}", addr.port())),
+            .any(|l| l == format!("host: localhost:{}", addr.port())),
         "got {head}"
     );
 }
@@ -144,10 +144,8 @@ fn a_connection_closed_before_the_whole_body_is_an_error() {
     let mut buf = [0u8; 4];
     let result = reader.read(0x400, &mut buf);
 
-    assert!(
-        matches!(&result, Err(Error::Http { problem, .. }) if problem.contains("fill whole buffer")),
-        "got {result:?}"
-    );
+    assert!(matches!(result, Err(Error::Http { .. })), "got {result:?}");
+    assert_eq!(buf, [0u8; 4], "a failed read left bytes in the buffer");
 }
 
 #[test]
@@ -259,8 +257,15 @@ fn a_server_that_trickles_its_reply_fails_the_read_in_bounded_time() {
     let addr = listener.local_addr().unwrap();
     thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
+        // A valid reply so far, so only the deadline can end the read.
+        if stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nX-Slow: ")
+            .is_err()
+        {
+            return;
+        }
         for _ in 0..40 {
-            if stream.write_all(b"X").is_err() {
+            if stream.write_all(b"a").is_err() {
                 return;
             }
             thread::sleep(std::time::Duration::from_millis(200));
