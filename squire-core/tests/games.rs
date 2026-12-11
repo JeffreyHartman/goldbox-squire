@@ -281,3 +281,15 @@ fn pool_of_radiance_reads_its_map_where_gold_box_companion_does() {
     assert_eq!(map.mode, Some(0x3332C));
     assert_eq!(map.party_size, 0x33FDC);
 }
+
+#[test]
+fn the_savage_frontier_games_run_on_a_vga_machine() {
+    // Their Steam configs pick VGA, and on an EGA machine the game cannot set
+    // mode 13h: Gateway stops with a blank screen, Treasures stays in text mode.
+    for id in [
+        "gateway-to-the-savage-frontier",
+        "treasures-of-the-savage-frontier",
+    ] {
+        assert_eq!(games::find(id).unwrap().machine, "svga_s3", "{id}");
+    }
+}

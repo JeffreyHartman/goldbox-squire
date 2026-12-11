@@ -16,7 +16,7 @@ id = "treasures-of-the-savage-frontier"
 game = "Treasures of the Savage Frontier"
 game_folder = "TREASURE"   # verified: the Steam install on this machine
 start = "START.BAT"
-machine = "ega"
+machine = "svga_s3"   # the Steam config picks VGA
 record_len = 510   # offsets 0x000 through 0x1FD
 
 # One file per character: CHRDAT{slot}{index}.SAV in the save folder

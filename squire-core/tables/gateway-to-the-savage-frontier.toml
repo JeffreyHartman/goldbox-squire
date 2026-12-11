@@ -16,7 +16,7 @@ id = "gateway-to-the-savage-frontier"
 game = "Gateway to the Savage Frontier"
 game_folder = "GATEWAY"   # verified: the Steam install on this machine
 start = "GO.BAT"
-machine = "ega"
+machine = "svga_s3"   # the Steam config picks VGA
 record_len = 422   # offsets 0x000 through 0x1A5
 
 # The game's own DOS config. Line 5 holds the data path (C:\GATEWAY\
