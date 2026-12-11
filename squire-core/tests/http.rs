@@ -285,6 +285,27 @@ fn a_server_that_trickles_its_reply_fails_the_read_in_bounded_time() {
 }
 
 #[test]
+fn a_redirect_is_an_error_and_is_not_followed() {
+    let (target, followed) = serve_once(ok(b"\x01\x02\x03\x04"));
+    let (addr, _) = serve_once(
+        format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://{target}/elsewhere\r\nContent-Length: 0\r\n\r\n"
+        )
+        .into_bytes(),
+    );
+    let reader = HttpReader::new(addr);
+
+    let mut buf = [0u8; 4];
+    let result = reader.read(0x400, &mut buf);
+
+    assert!(
+        matches!(&result, Err(Error::Http { problem, .. }) if problem.starts_with("status 302")),
+        "got {result:?}"
+    );
+    assert!(followed.try_recv().is_err(), "the redirect was followed");
+}
+
+#[test]
 fn an_empty_read_asks_the_server_nothing() {
     let reader = HttpReader::new(closed_port());
 

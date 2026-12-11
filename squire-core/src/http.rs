@@ -52,6 +52,9 @@ impl HttpReader {
         let agent = Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
             .http_status_as_error(false)
+            // A 3xx comes back as a status error, so no read leaves the
+            // configured server.
+            .max_redirects(0)
             // An `http_proxy` from the environment would get every read.
             .proxy(None)
             // Every read connects again, so a DOSBox that exited refuses the
