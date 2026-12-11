@@ -23,11 +23,11 @@ use std::time::{Duration, Instant};
 
 use crossterm::event::{self, Event, KeyEventKind};
 use crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
-use crossterm::{execute, ExecutableCommand};
-use ratatui::backend::CrosstermBackend;
+use crossterm::{ExecutableCommand, execute};
 use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
 
 use squire_core::games;
 use squire_core::session::Party;

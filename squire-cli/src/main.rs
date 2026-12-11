@@ -112,10 +112,10 @@ fn run() -> Result<(), String> {
         }
         let registry_grew = config.known_games != game_ids;
         config.known_games = game_ids;
-        if absorbed || registry_grew {
-            if let Err(e) = config.save() {
-                eprintln!("gbs: warning: could not save the settings: {e}");
-            }
+        if (absorbed || registry_grew)
+            && let Err(e) = config.save()
+        {
+            eprintln!("gbs: warning: could not save the settings: {e}");
         }
     }
 
@@ -129,10 +129,10 @@ fn run() -> Result<(), String> {
         args.design.as_deref(),
         args.slot,
     )?;
-    if config != before {
-        if let Err(e) = config.save() {
-            eprintln!("gbs: warning: could not save the settings: {e}");
-        }
+    if config != before
+        && let Err(e) = config.save()
+    {
+        eprintln!("gbs: warning: could not save the settings: {e}");
     }
     let install = config.installs[&key].clone();
     let game = games::find(&install.game)

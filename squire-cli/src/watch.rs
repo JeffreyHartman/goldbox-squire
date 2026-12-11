@@ -7,9 +7,9 @@
 
 use std::time::{Duration, Instant};
 
+use squire_core::Error;
 use squire_core::mem::Reader;
 use squire_core::session::{Party, PartyState, Session};
-use squire_core::Error;
 
 /// Where the party is shown.
 ///
@@ -111,11 +111,11 @@ pub fn watch<R: Reader>(
     screen.notice(&waiting_for(slot));
 
     loop {
-        if let Some(r) = running.as_deref_mut() {
-            if !r.is_running() {
-                screen.notice(ENDED);
-                return Ok(());
-            }
+        if let Some(r) = running.as_deref_mut()
+            && !r.is_running()
+        {
+            screen.notice(ENDED);
+            return Ok(());
         }
 
         match session.party() {
@@ -125,16 +125,17 @@ pub fn watch<R: Reader>(
                     // After a while, the missing party may mean a wrong pick,
                     // so name the assumption instead of hunting forever. With
                     // no slot chosen there is no assumption to name.
-                    if let Some(letter) = slot {
-                        if !hinted && searching_since.elapsed() >= timing.hint_after {
-                            screen.notice(&format!(
-                                "still looking for save slot {letter}'s party ({}). \
+                    if let Some(letter) = slot
+                        && !hinted
+                        && searching_since.elapsed() >= timing.hint_after
+                    {
+                        screen.notice(&format!(
+                            "still looking for save slot {letter}'s party ({}). \
                                  If another save is loaded, press Enter to choose a \
                                  different slot.",
-                                names.join(", ")
-                            ));
-                            hinted = true;
-                        }
+                            names.join(", ")
+                        ));
+                        hinted = true;
                     }
                 } else {
                     found_once = true;

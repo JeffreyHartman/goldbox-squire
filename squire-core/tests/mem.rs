@@ -5,8 +5,8 @@
 //! This file holds one guest test only. Test threads share the heap, and two
 //! planted guests would leave the reader free to find either one.
 
-use squire_core::mem::{OnceFlag, ProcessReader, Reader, REAL_MODE_LEN};
 use squire_core::Error;
+use squire_core::mem::{OnceFlag, ProcessReader, REAL_MODE_LEN, Reader};
 
 /// One mebibyte of guest memory with DOSBox Staging 0.83.1's reset vector and
 /// BIOS date at the top, and `marker` at guest `0x500`.

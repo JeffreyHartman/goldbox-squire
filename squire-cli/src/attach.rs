@@ -56,7 +56,7 @@ pub fn resolve(args: &Args, config: &Config) -> Result<Resolved, String> {
             return Err(format!(
                 "save slot {letter} is empty. Populated slots: {}",
                 letters(&slots)
-            ))
+            ));
         }
         // A lone populated slot is the only one the player can have loaded.
         None if slots.len() == 1 => slots[0].letter,
@@ -65,7 +65,7 @@ pub fn resolve(args: &Args, config: &Config) -> Result<Resolved, String> {
                 "--pid cannot guess the save slot. Populated slots: {}. \
                  Pass --slot <LETTER>.",
                 letters(&slots)
-            ))
+            ));
         }
     };
 

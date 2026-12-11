@@ -16,8 +16,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use crate::mem::ProcessReader;
 use crate::Error;
+use crate::mem::ProcessReader;
 
 /// How to start the emulator.
 #[derive(Debug, Clone)]
@@ -158,7 +158,7 @@ impl Launched {
                 return Err(Error::Io {
                     pid: self.pid(),
                     source,
-                })
+                });
             }
         }
         let _ = self.child.wait();

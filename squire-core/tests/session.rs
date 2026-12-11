@@ -2,9 +2,9 @@
 
 use std::cell::{Cell, RefCell};
 
-use squire_core::mem::{Reader, CONVENTIONAL_LEN, REAL_MODE_LEN};
-use squire_core::session::{PartyState, Session};
 use squire_core::Error;
+use squire_core::mem::{CONVENTIONAL_LEN, REAL_MODE_LEN, Reader};
+use squire_core::session::{PartyState, Session};
 
 /// Guest memory a test writes by hand. Stands in for a running emulator.
 struct FakeMemory {

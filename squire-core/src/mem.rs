@@ -10,14 +10,14 @@
 use std::fs;
 use std::io::IoSliceMut;
 use std::os::unix::fs::FileExt;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use nix::sys::uio::{process_vm_readv, RemoteIoVec};
+use nix::sys::uio::{RemoteIoVec, process_vm_readv};
 use nix::unistd::Pid;
 
-use crate::maps::{self, Region};
 use crate::Error;
+use crate::maps::{self, Region};
 
 /// How much guest memory a real-mode program can address: one mebibyte.
 pub const REAL_MODE_LEN: usize = 0x10_0000;

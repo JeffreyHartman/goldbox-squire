@@ -9,9 +9,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use squire_cli::watch::{self, Alive, Interrupt, Keys, Screen, Watch};
-use squire_core::mem::{Reader, REAL_MODE_LEN};
-use squire_core::session::{Party, Session};
 use squire_core::Error;
+use squire_core::mem::{REAL_MODE_LEN, Reader};
+use squire_core::session::{Party, Session};
 
 /// Guest memory a test writes by hand. Stands in for a running emulator.
 struct FakeMemory {

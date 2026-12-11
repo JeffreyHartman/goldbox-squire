@@ -568,10 +568,11 @@ fn tint(c: &Character, field: Field) -> Tint {
 
 /// Every condition on the character, one item per line.
 fn conditions(c: &Character) -> Vec<String> {
-    vec![c
-        .status
-        .clone()
-        .unwrap_or_else(|| format!("? {:#04x}", c.status_raw))]
+    vec![
+        c.status
+            .clone()
+            .unwrap_or_else(|| format!("? {:#04x}", c.status_raw)),
+    ]
 }
 
 fn class_name(c: &Character) -> String {

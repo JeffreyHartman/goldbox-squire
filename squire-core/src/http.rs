@@ -14,8 +14,8 @@ use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::mem::Reader;
 use crate::Error;
+use crate::mem::Reader;
 
 /// How long one whole request may take. The server is local, and a mebibyte
 /// comes back in a few milliseconds.
@@ -117,12 +117,13 @@ impl HttpReader {
             if header.is_empty() {
                 break;
             }
-            if let Some((name, value)) = header.split_once(':') {
-                if name.eq_ignore_ascii_case("content-length") {
-                    length = Some(value.trim().parse::<u64>().map_err(|_| {
+            if let Some((name, value)) = header.split_once(':')
+                && name.eq_ignore_ascii_case("content-length")
+            {
+                length =
+                    Some(value.trim().parse::<u64>().map_err(|_| {
                         self.fail(path, format!("Content-Length {:?}", value.trim()))
                     })?);
-                }
             }
         }
         let length = length.ok_or_else(|| self.fail(path, "the reply has no Content-Length"))?;

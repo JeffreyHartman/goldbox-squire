@@ -4,11 +4,11 @@
 //! fresh numbers. The session owns the anchor and hides it. Nothing above this
 //! module ever learns an address or an offset.
 
-use crate::mem::{Reader, CONVENTIONAL_LEN};
+use crate::Error;
+use crate::mem::{CONVENTIONAL_LEN, Reader};
 use crate::record::{self, Character};
 use crate::scan;
 use crate::table::Table;
-use crate::Error;
 
 /// How much of the party the session can see.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

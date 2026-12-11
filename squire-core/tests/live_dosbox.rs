@@ -9,10 +9,10 @@
 use std::net::{SocketAddr, TcpListener};
 use std::time::{Duration, Instant};
 
+use squire_core::Error;
 use squire_core::http::HttpReader;
 use squire_core::launch::{Emulator, Launched};
 use squire_core::mem::Reader;
-use squire_core::Error;
 
 /// Starts DOSBox at its own prompt, with no game and no window, and its web
 /// server on `web` when given.

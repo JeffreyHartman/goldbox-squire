@@ -7,8 +7,8 @@
 
 use serde::Deserialize;
 
-use crate::table::Table;
 use crate::Error;
+use crate::table::Table;
 
 /// Where a game's own DOS configuration pins its data path.
 ///
@@ -155,13 +155,13 @@ impl Game {
                 meta.id
             )));
         }
-        if let Some(dos_config) = &meta.dos_config {
-            if dos_config.path_line == 0 {
-                return Err(Error::Table(format!(
-                    "game `{}`: `path_line` is one-based, 0 names no line",
-                    meta.id
-                )));
-            }
+        if let Some(dos_config) = &meta.dos_config
+            && dos_config.path_line == 0
+        {
+            return Err(Error::Table(format!(
+                "game `{}`: `path_line` is one-based, 0 names no line",
+                meta.id
+            )));
         }
         let ext = &meta.saves.extension;
         if ext.is_empty() || ext.contains('.') {

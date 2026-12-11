@@ -6,9 +6,9 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::mpsc;
 use std::thread;
 
+use squire_core::Error;
 use squire_core::http::HttpReader;
 use squire_core::mem::Reader;
-use squire_core::Error;
 
 /// Serves one canned response, then stops listening. Sends back the request
 /// line and the headers it got, one per line.

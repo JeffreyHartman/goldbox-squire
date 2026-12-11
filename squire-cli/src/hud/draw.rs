@@ -98,17 +98,17 @@ fn cards(area: Rect, buf: &mut Buffer, plan: &Plan, grid: &layout::Grid) {
                 // An uneven party leaves the last card short, not a middle
                 // one, whichever way the grid flows.
                 let who = grid.who_at(row, column);
-                if let Some(card) = grid.cards.get(who) {
-                    if let Some(planned) = card.lines.get(usize::from(line)) {
-                        put(
-                            area,
-                            buf,
-                            x + 2,
-                            y,
-                            &planned.text,
-                            line_style(plan, planned),
-                        );
-                    }
+                if let Some(card) = grid.cards.get(who)
+                    && let Some(planned) = card.lines.get(usize::from(line))
+                {
+                    put(
+                        area,
+                        buf,
+                        x + 2,
+                        y,
+                        &planned.text,
+                        line_style(plan, planned),
+                    );
                 }
                 x += width + 3;
             }
