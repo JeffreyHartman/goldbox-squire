@@ -268,7 +268,7 @@ impl Reader for ProcessReader {
     fn read(&self, addr: usize, buf: &mut [u8]) -> Result<(), Error> {
         let past_end = addr
             .checked_add(buf.len())
-            .map_or(true, |end| end > REAL_MODE_LEN);
+            .is_none_or(|end| end > REAL_MODE_LEN);
         if past_end {
             return Err(Error::Unmapped { addr });
         }
