@@ -137,6 +137,15 @@ impl ProcessReader {
         if regions.is_empty() {
             return Err(Error::NoSuchProcess { pid: self.pid });
         }
+        // A process may have no region worth searching yet, and then nothing
+        // below would be read. One byte of a readable mapping shows a refusal
+        // before any search.
+        if let Some(first) = regions.iter().find(|r| r.readable) {
+            match self.read_host(first.start, &mut [0u8; 1]) {
+                Ok(()) | Err(Error::Unmapped { .. }) => {}
+                Err(e) => return Err(e),
+            }
+        }
         for region in searchable(&regions) {
             let block = self.read_block(&region)?;
             if let Some(offset) = find_guest(&block.bytes, RESET_VECTOR) {
