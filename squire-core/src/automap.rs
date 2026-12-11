@@ -16,7 +16,7 @@ use crate::mem::{CONVENTIONAL_LEN, Reader};
 /// The bytes of one area map: four arrays of 16 by 16.
 pub const AREA_MAP_LEN: usize = 0x400;
 
-/// An area is 16 squares on a side.
+/// The automap reads areas of 16 squares on a side.
 pub const AREA_SIDE: u8 = 16;
 
 /// The length of each of the four arrays in a `Game.dat` area record. Areas
@@ -32,7 +32,7 @@ const GAME_DAT_ARRAY_LEN: usize = 2501;
 pub struct Layout {
     /// Bytes the program holds at a fixed offset, written in the table as
     /// hex.
-    #[serde(deserialize_with = "hex")]
+    #[serde(deserialize_with = "hex_bytes")]
     pub id: Vec<u8>,
     pub id_offset: usize,
     /// A far pointer, offset then segment, to the current area map.
@@ -45,8 +45,8 @@ pub struct Layout {
     pub area: usize,
     /// One byte, 1 while the party stands on a square of an area. Any other
     /// value is the overland map or a town the game shows only as a menu.
-    /// `None` for a game with no such byte, where an empty map is the only
-    /// sign that the party is not in an area.
+    /// `None` for a game with no such byte, which then shows the last area's
+    /// map until the map buffer is empty.
     pub mode: Option<usize>,
     /// The party's size, 1 to 8. A copy of `id` with no party size beside it
     /// is not the program.
@@ -83,23 +83,27 @@ impl Layout {
     }
 }
 
-/// Reads hex digits, two per byte. Spaces between bytes are allowed.
-fn hex<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+/// Reads hex digits, two per byte.
+fn hex_bytes<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
     let text = String::deserialize(d)?;
-    let digits: Vec<char> = text.chars().filter(|c| *c != ' ').collect();
-    if !digits.len().is_multiple_of(2) {
+    if let Some(bad) = text.chars().find(|c| !c.is_ascii_hexdigit()) {
+        return Err(serde::de::Error::custom(format!(
+            "`{bad}` in the map `id` is not a hex digit"
+        )));
+    }
+    if !text.len().is_multiple_of(2) {
         return Err(serde::de::Error::custom(
             "a hex `id` needs two digits per byte",
         ));
     }
-    digits
+    Ok(text
+        .as_bytes()
         .chunks(2)
         .map(|pair| {
-            let byte: String = pair.iter().collect();
-            u8::from_str_radix(&byte, 16)
-                .map_err(|_| serde::de::Error::custom(format!("`{byte}` is not a hex byte")))
+            let digits = std::str::from_utf8(pair).expect("ASCII hex digits");
+            u8::from_str_radix(digits, 16).expect("two hex digits")
         })
-        .collect()
+        .collect())
 }
 
 /// Which way the party faces. The game stores 0 to 7, clockwise from north.

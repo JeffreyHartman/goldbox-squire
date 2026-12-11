@@ -30,6 +30,9 @@ designs = true
 party_size_offset = 1037
 first_record_offset = 1039
 
+# No [map]: the game keeps no map pointer where Gold Box Companion looks, and
+# its maps come from the design's geoNNN.dat files, up to 24 squares a side.
+
 [[field]]
 name = "name"
 offset = 0x060

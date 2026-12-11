@@ -34,6 +34,7 @@ extension = "GAM"
 # where the base is -0x10: position and walls match the game's AREA view at
 # three stops at Gargath Outpost. The mode byte reads 0 overland and in combat.
 [map]
+# "ay of Enfeeblement\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0EStinking"
 id = "6179206F6620456E666565626C656D656E740000000000000000000000000000000000000000000E5374696E6B696E67"
 id_offset = 0x13490
 map_pointer = 0x1978A

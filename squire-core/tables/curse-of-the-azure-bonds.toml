@@ -32,8 +32,10 @@ extension = "SAV"
 # 0x6BC mode, 0x6C4 party size, 0x6CC and 0x7D0 the second ID.
 # Checked against Curse of the Azure Bonds (Steam) in DOSBox Staging 0.83.1,
 # where the base is -0x10: position and walls match the game's AREA view at
-# three stops in Tilverton.
+# three stops in Tilverton. The mode byte reads 1 in the area, in camp and at
+# the party menu.
 [map]
+# "ccc\x14\x10\x0D\x0A\x04!Area Cast View Encamp S"
 id = "63636314100D0A0421417265612043617374205669657720456E63616D702053"
 id_offset = 0xC9F0
 map_pointer = 0x13840

@@ -230,18 +230,20 @@ fn a_game_without_a_start_command_fails_to_parse() {
 
 #[test]
 fn a_map_id_that_is_not_hex_fails_to_parse() {
-    let text = include_str!("../tables/champions-of-krynn.toml").replace(
-        "id = \"144375726520437269746963616C20576F756E64730000000000000000000000\"",
-        "id = \"14ZZ\"",
-    );
+    // `u8::from_str_radix` alone would take "+F" as 0x0F.
+    let table = include_str!("../tables/champions-of-krynn.toml");
+    let id_line = table.lines().find(|l| l.starts_with("id = \"14")).unwrap();
+    for bad in ["14ZZ", "+F", "143"] {
+        let text = table.replace(id_line, &format!("id = \"{bad}\""));
 
-    let err = games::Game::from_toml(&text).unwrap_err();
+        let err = games::Game::from_toml(&text);
 
-    assert!(err.to_string().contains("ZZ"), "got: {err}");
+        assert!(err.is_err(), "`{bad}` parsed");
+    }
 }
 
 #[test]
-fn every_game_with_sixteen_by_sixteen_areas_has_a_map_layout() {
+fn every_game_but_the_dark_queen_and_unlimited_adventures_has_a_map_layout() {
     // The Dark Queen of Krynn's areas are up to 39 squares on a side, and
     // Unlimited Adventures keeps no map pointer.
     let with_map: Vec<String> = games::games()

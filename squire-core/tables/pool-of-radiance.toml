@@ -39,6 +39,7 @@ extension = "SAV"
 # GOG) in DOSBox Staging 0.83.1, where the base is -0x10: position, area and
 # walls match the game's AREA view at three stops in the Slums.
 [map]
+# "c\x14\x10\x0D\x0A\x04!Area Cast View Encamp Sea"
 id = "6314100D0A0421417265612043617374205669657720456E63616D7020536561"
 id_offset = 0xE6B0
 map_pointer = 0x14C5C

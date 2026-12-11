@@ -32,19 +32,19 @@ extension = "SAV"
 # 0x6BC mode, 0x6C4 party size, 0x6CC and 0x7D0 the second ID.
 # The header gives 0 for GEO: the game has no such byte there.
 # The Steam release (1.00) keeps area and party size 0x30 below the header's
-# 0x4A8F2 and 0x4A8FF, and nothing at its mode offset 0x1D4A4. The mode is the
-# byte 2 after the party size, as in Pools of Darkness. Measured live on the
-# SVGA machine, the same with EMS on and off.
+# 0x4A8F2 and 0x4A8FF. Measured live in DOSBox's `svga_s3`, the same with EMS
+# on and off. The header's mode offset 0x1D4A4 reads 0 in an area, so there
+# is no mode byte here.
 # Checked against Treasures of the Savage Frontier (Steam) in DOSBox Staging
 # 0.83.1, where the base is 0x10: position, area and walls match the game's
 # AREA view in Llorkh.
 [map]
+# "omposite Short Bow\x00\x08Long Bow\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09Short B"
 id = "6F6D706F736974652053686F727420426F7700084C6F6E6720426F770000000000000000000000000953686F72742042"
 id_offset = 0x13AD0
 map_pointer = 0x1A548
 position = 0x1A552
 area = 0x4A8C2
-mode = 0x4A8D1
 party_size = 0x4A8CF
 
 [[field]]

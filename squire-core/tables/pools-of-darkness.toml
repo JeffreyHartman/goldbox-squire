@@ -33,9 +33,10 @@ extension = "SAV"
 # The header gives 0 for GEO: the game has no such byte there.
 # Checked against Pools of Darkness (Steam) in DOSBox Staging 0.83.1, where
 # the base is 0x10: position and walls match the game at four stops, and the
-# area follows the party from Phlan (east) to Phlan (west). The mode byte read
-# 1 everywhere it was read, outside an area only at the party menu.
+# area follows the party from Phlan (east) to Phlan (west). The mode byte is
+# not shown to leave 1: it reads 1 in areas, in camp and at the party menu.
 [map]
+# "tection From Good, 10' Radius\x00\x00\x1FProtection From "
 id = "74656374696F6E2046726F6D20476F6F642C203130272052616469757300001F50726F74656374696F6E2046726F6D20"
 id_offset = 0x139F0
 map_pointer = 0x188CA

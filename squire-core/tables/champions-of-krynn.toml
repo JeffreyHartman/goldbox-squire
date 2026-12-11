@@ -32,6 +32,7 @@ extension = "SAV"
 # 0x6BC mode, 0x6C4 party size, 0x6CC and 0x7D0 the second ID. Checked against Champions
 # of Krynn (Steam) running in DOSBox Staging 0.83.1, where the base is -0x10.
 [map]
+# "\x14Cure Critical Wounds" and zeros up to the full length
 id = "144375726520437269746963616C20576F756E64730000000000000000000000"
 id_offset = 0xD910
 map_pointer = 0x1441C
