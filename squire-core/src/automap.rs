@@ -10,8 +10,8 @@
 
 use serde::Deserialize;
 
-use crate::mem::{Reader, CONVENTIONAL_LEN};
 use crate::Error;
+use crate::mem::{CONVENTIONAL_LEN, Reader};
 
 /// The bytes of one area map: four arrays of 16 by 16.
 pub const AREA_MAP_LEN: usize = 0x400;
@@ -290,12 +290,11 @@ impl AreaMap {
     /// the same way.
     pub fn edge(&self, x: u8, y: u8, side: Side, modes: &WallModes) -> Edge {
         let mut mode = modes.of(self.wall_type(x, y, side));
-        if matches!(mode, 0 | 1) {
-            if let Some((nx, ny)) = neighbour(x, y, side) {
-                if modes.of(self.wall_type(nx, ny, side.opposite())) == 8 {
-                    mode = 8;
-                }
-            }
+        if matches!(mode, 0 | 1)
+            && let Some((nx, ny)) = neighbour(x, y, side)
+            && modes.of(self.wall_type(nx, ny, side.opposite())) == 8
+        {
+            mode = 8;
         }
         match mode {
             0 | 1 => Edge::Open,

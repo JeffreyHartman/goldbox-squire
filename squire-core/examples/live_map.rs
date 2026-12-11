@@ -18,10 +18,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use squire_core::automap::{Automap, Edge, MapReader, Side, WallModes, AREA_SIDE};
+use squire_core::Error;
+use squire_core::automap::{AREA_SIDE, Automap, Edge, MapReader, Side, WallModes};
 use squire_core::games;
 use squire_core::http::HttpReader;
-use squire_core::Error;
 
 const CELL: f32 = 32.0;
 const MARGIN: f32 = 24.0;

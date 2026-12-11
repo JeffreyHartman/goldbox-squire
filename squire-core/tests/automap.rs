@@ -3,12 +3,12 @@
 
 use std::cell::{Cell, RefCell};
 
+use squire_core::Error;
 use squire_core::automap::{
-    AreaMap, Edge, Facing, Layout, Location, MapReader, Side, WallModes, AREA_MAP_LEN,
+    AREA_MAP_LEN, AreaMap, Edge, Facing, Layout, Location, MapReader, Side, WallModes,
 };
 use squire_core::games;
-use squire_core::mem::{Reader, REAL_MODE_LEN};
-use squire_core::Error;
+use squire_core::mem::{REAL_MODE_LEN, Reader};
 
 struct FakeMemory {
     bytes: RefCell<Vec<u8>>,
