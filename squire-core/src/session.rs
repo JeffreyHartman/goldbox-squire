@@ -4,7 +4,7 @@
 //! fresh numbers. The session owns the anchor and hides it. Nothing above this
 //! module ever learns an address or an offset.
 
-use crate::mem::{self, Reader};
+use crate::mem::{Reader, REAL_MODE_LEN};
 use crate::record::{self, Character};
 use crate::scan;
 use crate::table::Table;
@@ -85,7 +85,7 @@ impl<R: Reader> Session<R> {
     /// numbers as if they were live.
     pub fn party(&mut self) -> Result<Party, Error> {
         // No names yet: the game was launched before its first save exists.
-        // There is nothing to look for, and a scan would read every region
+        // There is nothing to look for, and a scan would read guest memory
         // for nothing on every poll.
         if self.names.is_empty() {
             return Ok(Party {
@@ -93,17 +93,18 @@ impl<R: Reader> Session<R> {
                 characters: Vec::new(),
             });
         }
+        let mut scanned = false;
         if !self.anchors_still_valid()? {
             self.anchors = self.scan_for_party()?;
+            scanned = true;
         }
-
-        let mut characters = Vec::new();
-        for anchor in &self.anchors {
-            let mut buf = vec![0u8; self.table.record_len];
-            self.reader.read(anchor.addr, &mut buf)?;
-            if record::validate(&self.table, &buf).is_ok() {
-                characters.push(record::decode(&self.table, &buf)?);
-            }
+        let mut characters = self.read_anchored()?;
+        // A name with no valid record is a stale anchor whose name survived, a
+        // record caught mid-write, or a party caught mid-load. Each one needs a
+        // fresh search, at most one per poll.
+        if characters.len() < self.names.len() && !scanned {
+            self.anchors = self.scan_for_party()?;
+            characters = self.read_anchored()?;
         }
 
         let state = if characters.is_empty() {
@@ -152,32 +153,45 @@ impl<R: Reader> Session<R> {
         Ok(true)
     }
 
-    /// Searches the emulator's memory for every named character.
-    fn scan_for_party(&self) -> Result<Vec<Anchor>, Error> {
-        let regions = self.reader.regions()?;
-        let mut anchors: Vec<Anchor> = Vec::new();
+    /// Reads and decodes the record at each anchor, skipping any that cannot
+    /// be read or no longer validate.
+    fn read_anchored(&self) -> Result<Vec<Character>, Error> {
+        let mut characters = Vec::new();
+        for anchor in &self.anchors {
+            let mut buf = vec![0u8; self.table.record_len];
+            match self.reader.read(anchor.addr, &mut buf) {
+                Ok(()) => {}
+                Err(Error::Unmapped { .. }) => continue,
+                Err(e) => return Err(e),
+            }
+            if record::validate(&self.table, &buf).is_ok() {
+                characters.push(record::decode(&self.table, &buf)?);
+            }
+        }
+        Ok(characters)
+    }
 
-        for region in mem::searchable(&regions) {
-            // A region can go away between listing and reading, and one that
-            // starts on an inaccessible page fails at that page. Neither is a
-            // reason to abandon the scan, so the reader sweeps in chunks and
-            // reports what it actually got.
-            let block = self.reader.read_block(&region);
-            if block.is_empty() {
+    /// Searches the first mebibyte of guest memory for every named character.
+    fn scan_for_party(&self) -> Result<Vec<Anchor>, Error> {
+        let mut guest = vec![0u8; REAL_MODE_LEN];
+        match self.reader.read(0, &mut guest) {
+            Ok(()) => {}
+            // The emulator has not set up the machine yet.
+            Err(Error::Unmapped { .. }) => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        }
+
+        let mut anchors: Vec<Anchor> = Vec::new();
+        for hit in scan::find_records(&self.table, &guest, &self.names) {
+            // The first copy of a name wins. A second copy is usually the
+            // save file still sitting in a DOS buffer.
+            if anchors.iter().any(|a| a.name == hit.name) {
                 continue;
             }
-            let buf = &block.bytes;
-            for hit in scan::find_records(&self.table, buf, &self.names) {
-                // The first copy of a name wins. A second copy is usually the
-                // save file still sitting in a buffer.
-                if anchors.iter().any(|a| a.name == hit.name) {
-                    continue;
-                }
-                anchors.push(Anchor {
-                    name: hit.name,
-                    addr: block.start + hit.offset,
-                });
-            }
+            anchors.push(Anchor {
+                name: hit.name,
+                addr: hit.offset,
+            });
         }
 
         // Report characters in the order the caller named them, which is the

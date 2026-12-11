@@ -1,28 +1,28 @@
 //! The public interface of the crate, tested against memory a test controls.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
-use squire_core::maps::Region;
-use squire_core::mem::Reader;
+use squire_core::mem::{Reader, REAL_MODE_LEN};
 use squire_core::session::{PartyState, Session};
 use squire_core::Error;
 
-/// Memory a test writes by hand. Stands in for a running emulator.
+/// Guest memory a test writes by hand. Stands in for a running emulator.
 struct FakeMemory {
-    base: usize,
     bytes: RefCell<Vec<u8>>,
     /// Counts every read, so a test can show that re-checking is cheap.
     reads: RefCell<usize>,
-    fail_with: RefCell<Option<i32>>,
+    gone: Cell<bool>,
+    unreadable: Cell<bool>,
 }
 
 impl FakeMemory {
-    fn new(size: usize) -> Self {
+    /// One mebibyte of guest memory, as much as a real-mode game can address.
+    fn new() -> Self {
         FakeMemory {
-            base: 0x0100_0000,
-            bytes: RefCell::new((0..size).map(|i| (i % 251) as u8).collect()),
+            bytes: RefCell::new((0..REAL_MODE_LEN).map(|i| (i % 251) as u8).collect()),
             reads: RefCell::new(0),
-            fail_with: RefCell::new(None),
+            gone: Cell::new(false),
+            unreadable: Cell::new(false),
         }
     }
 
@@ -38,38 +38,30 @@ impl FakeMemory {
         *self.reads.borrow()
     }
 
+    /// The emulator exits: every read after this fails.
     fn start_failing(&self) {
-        *self.fail_with.borrow_mut() = Some(1);
+        self.gone.set(true);
+    }
+
+    /// No address can be read, as before the emulator has set up its memory.
+    fn make_unreadable(&self) {
+        self.unreadable.set(true);
     }
 }
 
 impl Reader for FakeMemory {
-    fn read(&self, addr: usize, buf: &mut [u8]) -> Result<usize, Error> {
+    fn read(&self, addr: usize, buf: &mut [u8]) -> Result<(), Error> {
         *self.reads.borrow_mut() += 1;
-        if self.fail_with.borrow().is_some() {
+        if self.gone.get() {
             return Err(Error::NoSuchProcess { pid: 1 });
         }
         let bytes = self.bytes.borrow();
-        let start = addr
-            .checked_sub(self.base)
-            .ok_or(Error::Unmapped { pid: 1, addr })?;
-        let end = start + buf.len();
-        if end > bytes.len() {
-            return Err(Error::Unmapped { pid: 1, addr });
+        let end = addr + buf.len();
+        if self.unreadable.get() || end > bytes.len() {
+            return Err(Error::Unmapped { addr });
         }
-        buf.copy_from_slice(&bytes[start..end]);
-        Ok(buf.len())
-    }
-
-    fn regions(&self) -> Result<Vec<Region>, Error> {
-        Ok(vec![Region {
-            start: self.base,
-            end: self.base + self.bytes.borrow().len(),
-            readable: true,
-            writable: true,
-            shared: false,
-            path: None,
-        }])
+        buf.copy_from_slice(&bytes[addr..end]);
+        Ok(())
     }
 }
 
@@ -80,7 +72,7 @@ use common::saves;
 /// A fake emulator with a party in it, laid out with the real uneven gaps.
 fn emulator_with_party() -> (FakeMemory, Vec<Vec<u8>>, Vec<usize>) {
     let saves = saves();
-    let mem = FakeMemory::new(256 * 1024);
+    let mem = FakeMemory::new();
     let gaps = [528usize, 432, 496, 480, 352];
     let mut at = 40960;
     let mut offsets = Vec::new();
@@ -191,7 +183,7 @@ fn finds_the_party_again_when_it_moves_in_memory() {
 fn reports_that_the_party_is_not_in_memory_rather_than_showing_stale_numbers() {
     // The game is running but no save is loaded yet. Showing the last numbers
     // as if they were live is the failure mode this test exists to prevent.
-    let mem = FakeMemory::new(64 * 1024);
+    let mem = FakeMemory::new();
     let saves = saves();
     let mut session = Session::new(mem, common::table(), names(&saves));
 
@@ -204,7 +196,7 @@ fn reports_that_the_party_is_not_in_memory_rather_than_showing_stale_numbers() {
 #[test]
 fn a_partial_party_is_reported_as_partial() {
     let saves = saves();
-    let mem = FakeMemory::new(64 * 1024);
+    let mem = FakeMemory::new();
     mem.put(10_000, &saves[0]);
     mem.put(11_000, &saves[1]);
     let mut session = Session::new(mem, common::table(), names(&saves));
@@ -265,4 +257,92 @@ fn retargeting_hunts_the_new_names_and_forgets_the_old_anchors() {
     let party = session.party().unwrap();
     assert_eq!(party.state, PartyState::Live);
     assert_eq!(party.characters.len(), 6);
+}
+
+#[test]
+fn an_emulator_whose_memory_is_not_readable_yet_has_no_party_rather_than_an_error() {
+    // DOSBox has started but has not set up the emulated machine. The watch
+    // keeps polling, so this must be "not found", not a fatal error.
+    let (mem, saves, _) = emulator_with_party();
+    mem.make_unreadable();
+    let mut session = Session::new(mem, common::table(), names(&saves));
+
+    let party = session.party().unwrap();
+
+    assert_eq!(party.state, PartyState::NotFound);
+}
+
+#[test]
+fn a_record_that_keeps_its_name_but_stops_being_a_record_causes_a_fresh_search() {
+    // The game loaded a save into new memory and reused the old record's
+    // memory for something else, but the name bytes survived. The anchor is
+    // stale, so the session searches again and finds the live copy.
+    let (mem, saves, offsets) = emulator_with_party();
+    let mut session = Session::new(mem, common::table(), names(&saves));
+    session.party().unwrap();
+
+    session.reader().poke(offsets[0] + 0x010, 0); // strength 0 is not a record
+    let mut at = 400_000;
+    for s in &saves {
+        session.reader().put(at, s);
+        at += 400;
+    }
+
+    let party = session.party().unwrap();
+
+    assert_eq!(party.state, PartyState::Live);
+    assert_eq!(party.characters.len(), 6);
+    assert_eq!(party.characters[0].name, "THRENDER GRONE");
+}
+
+#[test]
+fn a_record_that_is_invalid_for_one_poll_comes_back_on_the_next() {
+    // The game is mid-write on one record when the poll lands. The party is
+    // partial for that poll and live again once the record is whole.
+    let (mem, saves, offsets) = emulator_with_party();
+    let mut session = Session::new(mem, common::table(), names(&saves));
+    session.party().unwrap();
+
+    session.reader().poke(offsets[2] + 0x010, 0);
+    assert_eq!(session.party().unwrap().state, PartyState::Partial);
+    session.reader().poke(offsets[2] + 0x010, saves[2][0x010]);
+
+    let party = session.party().unwrap();
+
+    assert_eq!(party.state, PartyState::Live);
+    assert_eq!(party.characters.len(), 6);
+}
+
+#[test]
+fn a_party_caught_mid_load_becomes_live_once_the_rest_arrive() {
+    let saves = saves();
+    let mem = FakeMemory::new();
+    mem.put(10_000, &saves[0]);
+    mem.put(11_000, &saves[1]);
+    let mut session = Session::new(mem, common::table(), names(&saves));
+    assert_eq!(session.party().unwrap().state, PartyState::Partial);
+
+    for (i, s) in saves.iter().enumerate().skip(2) {
+        session.reader().put(10_000 + i * 1000, s);
+    }
+    let party = session.party().unwrap();
+
+    assert_eq!(party.state, PartyState::Live);
+    assert_eq!(party.characters.len(), 6);
+}
+
+#[test]
+fn finds_a_party_anywhere_in_the_first_mebibyte() {
+    // A real-mode game can address one mebibyte, so a record near the top of
+    // it is as findable as one near the bottom.
+    let saves = saves();
+    let mem = FakeMemory::new();
+    let mut at = REAL_MODE_LEN - 6 * 400;
+    for s in &saves {
+        mem.put(at, s);
+        at += 400;
+    }
+    let mut session = Session::new(mem, common::table(), names(&saves));
+
+    assert_eq!(session.party().unwrap().state, PartyState::Live);
 }

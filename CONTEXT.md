@@ -71,12 +71,21 @@ launch from where it found the game, so they cannot go stale.
 **Emulator.** The DOSBox process running the game. Squire starts it, which is
 what makes reading its memory permitted.
 
+**Guest memory.** The emulated PC's own memory, addressed the way the game
+addresses it, from zero up. Squire reads only guest memory, whichever way it
+reaches it: through the emulator process's memory or through the emulator's
+web API. A pointer the game stores is a guest address. Not the emulator
+process's memory, which also holds DOSBox itself and is never searched.
+
+**Watch.** The time from Start until DOSBox exits, while Squire reads the
+party. A run of Squire can hold several.
+
 **Party.** The characters of the loaded save slot, in marching order.
 
 **Character.** One party member's live numbers: name, class, levels, hit points,
 armor class, status, ability scores.
 
-**Anchor.** The place in the emulator's memory where one character's record was
+**Anchor.** The place in guest memory where one character's record was
 found. An anchor is found by searching for the character's name, because the
 player wrote that name and it never changes during play.
 
