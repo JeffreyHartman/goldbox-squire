@@ -186,32 +186,32 @@ impl Config {
         };
 
         // v2: the single last choice named both the game and its directory.
-        if let Some(last) = raw.last_install {
-            if let Some(install) = config.installs.get(&last) {
-                let game = install.game.clone();
-                config.chosen.entry(game.clone()).or_insert(last);
-                config.last_game.get_or_insert(game);
-            }
+        if let Some(last) = raw.last_install
+            && let Some(install) = config.installs.get(&last)
+        {
+            let game = install.game.clone();
+            config.chosen.entry(game.clone()).or_insert(last);
+            config.last_game.get_or_insert(game);
         }
 
         // v1: one flat game folder, Pool of Radiance only, pointing straight
         // at the save folder.
-        if config.installs.is_empty() {
-            if let Some(game_dir) = raw.game_dir {
-                let game = "pool-of-radiance".to_string();
-                let key = format!("manual:{game}");
-                config.installs.insert(
-                    key.clone(),
-                    Install {
-                        game: game.clone(),
-                        kind: InstallKind::Manual,
-                        root: game_dir,
-                        saves: String::new(),
-                    },
-                );
-                config.chosen.insert(game.clone(), key);
-                config.last_game = Some(game);
-            }
+        if config.installs.is_empty()
+            && let Some(game_dir) = raw.game_dir
+        {
+            let game = "pool-of-radiance".to_string();
+            let key = format!("manual:{game}");
+            config.installs.insert(
+                key.clone(),
+                Install {
+                    game: game.clone(),
+                    kind: InstallKind::Manual,
+                    root: game_dir,
+                    saves: String::new(),
+                },
+            );
+            config.chosen.insert(game.clone(), key);
+            config.last_game = Some(game);
         }
 
         Ok(config)

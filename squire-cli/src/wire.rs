@@ -11,7 +11,7 @@
 
 use std::path::PathBuf;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use squire_core::record::Character;
 use squire_core::session::{Party, PartyState};

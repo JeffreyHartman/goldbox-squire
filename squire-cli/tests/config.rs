@@ -211,10 +211,12 @@ fn a_manual_directory_elsewhere_survives_absorb() {
 
     config.absorb(vec![discovered(&root, Some(Publisher::Gog))]);
 
-    assert!(config
-        .installs
-        .values()
-        .any(|i| i.kind == InstallKind::Manual));
+    assert!(
+        config
+            .installs
+            .values()
+            .any(|i| i.kind == InstallKind::Manual)
+    );
 }
 
 #[test]

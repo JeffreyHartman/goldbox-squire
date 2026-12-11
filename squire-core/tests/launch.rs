@@ -4,9 +4,9 @@
 
 use std::time::{Duration, Instant};
 
+use squire_core::Error;
 use squire_core::launch::Emulator;
 use squire_core::mem::Reader;
-use squire_core::Error;
 
 /// A stand-in for DOSBox: a process that stays alive until it is stopped.
 fn sleeper() -> Emulator {
@@ -216,10 +216,10 @@ fn temp_path(tag: &str) -> std::path::PathBuf {
 fn read_soon(path: &std::path::Path) -> String {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
-        if let Ok(text) = std::fs::read_to_string(path) {
-            if !text.is_empty() {
-                return text;
-            }
+        if let Ok(text) = std::fs::read_to_string(path)
+            && !text.is_empty()
+        {
+            return text;
         }
         std::thread::sleep(Duration::from_millis(20));
     }

@@ -112,13 +112,13 @@ impl Table {
             if f.len == 0 {
                 return Err(Error::Table(format!("field `{}` has zero length", f.name)));
             }
-            if let Some(want) = f.kind.required_len() {
-                if f.len != want {
-                    return Err(Error::Table(format!(
-                        "field `{}` is {:?}, which is {} byte(s), but the table says {}",
-                        f.name, f.kind, want, f.len
-                    )));
-                }
+            if let Some(want) = f.kind.required_len()
+                && f.len != want
+            {
+                return Err(Error::Table(format!(
+                    "field `{}` is {:?}, which is {} byte(s), but the table says {}",
+                    f.name, f.kind, want, f.len
+                )));
             }
             if f.kind == FieldKind::Enum {
                 let named = f.enum_name.as_deref().ok_or_else(|| {

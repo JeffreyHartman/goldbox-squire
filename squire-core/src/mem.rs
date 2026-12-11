@@ -10,17 +10,21 @@
 use std::fs;
 use std::io::IoSliceMut;
 use std::os::unix::fs::FileExt;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use nix::sys::uio::{process_vm_readv, RemoteIoVec};
+use nix::sys::uio::{RemoteIoVec, process_vm_readv};
 use nix::unistd::Pid;
 
-use crate::maps::{self, Region};
 use crate::Error;
+use crate::maps::{self, Region};
 
 /// How much guest memory a real-mode program can address: one mebibyte.
 pub const REAL_MODE_LEN: usize = 0x10_0000;
+
+/// The end of conventional memory, where video memory starts. A DOS program
+/// keeps its data below this.
+pub const CONVENTIONAL_LEN: usize = 0xA_0000;
 
 /// Reads guest memory. A trait so that a test can supply memory without a live
 /// emulator.
@@ -264,7 +268,7 @@ impl Reader for ProcessReader {
     fn read(&self, addr: usize, buf: &mut [u8]) -> Result<(), Error> {
         let past_end = addr
             .checked_add(buf.len())
-            .map_or(true, |end| end > REAL_MODE_LEN);
+            .is_none_or(|end| end > REAL_MODE_LEN);
         if past_end {
             return Err(Error::Unmapped { addr });
         }

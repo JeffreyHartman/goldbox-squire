@@ -178,7 +178,7 @@ impl Args {
                 other => {
                     return Err(ArgError(format!(
                         "unknown option `{other}`. Run `gbs --help` for the list."
-                    )))
+                    )));
                 }
             }
         }

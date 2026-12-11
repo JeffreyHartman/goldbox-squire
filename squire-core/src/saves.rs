@@ -15,9 +15,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::Error;
 use crate::games::{Game, SaveShape};
 use crate::record;
-use crate::Error;
 
 /// The save slot letters every Gold Box game uses.
 pub const SLOT_LETTERS: [char; 10] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
@@ -426,10 +426,10 @@ fn party_file_records(game: &Game, bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
     while records.len() < want && pos + table.record_len <= bytes.len() {
         let candidate = &bytes[pos..pos + table.record_len];
         if record::validate(table, candidate).is_ok() {
-            if let Some(name) = record::name_at(table, candidate) {
-                if size_known || !records.iter().any(|(n, _)| *n == name) {
-                    records.push((name, candidate.to_vec()));
-                }
+            if let Some(name) = record::name_at(table, candidate)
+                && (size_known || !records.iter().any(|(n, _)| *n == name))
+            {
+                records.push((name, candidate.to_vec()));
             }
             pos += table.record_len;
         } else {

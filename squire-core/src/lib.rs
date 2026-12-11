@@ -3,8 +3,10 @@
 //! The crate knows nothing about a terminal, a window, or a compositor. A front
 //! end drives it and decides how to draw what it returns.
 
+pub mod automap;
 pub mod discover;
 pub mod games;
+pub mod http;
 pub mod launch;
 pub mod maps;
 pub mod mem;
@@ -59,6 +61,16 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+
+    /// The DOSBox web server did not answer a read, or answered with something
+    /// other than the bytes asked for.
+    #[error("DOSBox web API {url}: {problem}")]
+    Http { url: String, problem: String },
+
+    /// The DOSBox web API answered before and now refuses connections, so the
+    /// emulator has exited. The web API's counterpart of `NoSuchProcess`.
+    #[error("DOSBox at {server} stopped answering")]
+    EmulatorGone { server: String },
 }
 
 impl Error {

@@ -1,7 +1,7 @@
 //! Reads one 285-byte character record, and decides whether it is real.
 
-use crate::table::{FieldKind, Table};
 use crate::Error;
+use crate::table::{FieldKind, Table};
 
 /// One character, as the front end sees it.
 ///
@@ -131,19 +131,19 @@ pub fn validate(table: &Table, bytes: &[u8]) -> Result<(), Error> {
 
     // Ability scores. The rules put every score between 3 and 25.
     for f in ABILITY_FIELDS {
-        if let Some(v) = u8_at(table, bytes, f) {
-            if !(3..=25).contains(&v) {
-                return reject(format!("{f} is {v}"));
-            }
+        if let Some(v) = u8_at(table, bytes, f)
+            && !(3..=25).contains(&v)
+        {
+            return reject(format!("{f} is {v}"));
         }
     }
 
     // Enumerations. A value the game never writes means this is not a record.
     for f in ["race", "class", "gender", "alignment", "status"] {
-        if let Some(v) = u8_at(table, bytes, f) {
-            if enum_at(table, bytes, f).is_none() {
-                return reject(format!("{f} is {v:#04x}, which the game never writes"));
-            }
+        if let Some(v) = u8_at(table, bytes, f)
+            && enum_at(table, bytes, f).is_none()
+        {
+            return reject(format!("{f} is {v:#04x}, which the game never writes"));
         }
     }
 
